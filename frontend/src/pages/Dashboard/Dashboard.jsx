@@ -1,0 +1,971 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { API_BASE, api, clearSession, getToken, profileNeedsOnboarding } from "../../api";
+import {
+  ChatPanel,
+  GameDetailsPanel,
+  MyGamesPanel,
+  VenuesPanel,
+} from "./DashboardPanels";
+import {
+  AccountPanel,
+  NotificationsPanel,
+  OrganizerPanel,
+  VenueOwnerPanel,
+} from "./DashboardAccountPanels";
+import {
+  AccountSettingsPanel,
+  HistoryPanel,
+  PremiumPanel,
+  RatingsPanel,
+  SupervisedPanel,
+  VerificationPanel,
+} from "./DashboardExtraPanels";
+import "./index.css";
+
+const APP_SCREEN_GROUPS = [
+  {
+    group: "Start",
+    items: [
+      { key: "Splash", label: "Splash" },
+      { key: "Welcome", label: "Welcome" },
+      { key: "Auth", label: "Phone & OTP" },
+      { key: "Onboarding", label: "Player onboarding" },
+      { key: "Supervised", label: "Supervised account" },
+    ],
+  },
+  {
+    group: "Main tabs",
+    items: [
+      { key: "Discover", label: "Discover" },
+      { key: "Create", label: "Create game" },
+      { key: "MyGames", label: "My Games" },
+      { key: "Chat", label: "Chat" },
+      { key: "Profile", label: "Profile" },
+    ],
+  },
+  {
+    group: "Games",
+    items: [
+      { key: "Search", label: "Search & filter" },
+      { key: "GameDetails", label: "Game details" },
+      { key: "Participants", label: "Participants" },
+      { key: "EditGame", label: "Edit / cancel game" },
+      { key: "Rating", label: "Post-game rating" },
+      { key: "History", label: "Game history" },
+    ],
+  },
+  {
+    group: "Account",
+    items: [
+      { key: "Notifications", label: "Notifications" },
+      { key: "Settings", label: "Settings & safety" },
+      { key: "AccountSettings", label: "Account settings" },
+      { key: "EditSports", label: "Sports & skill" },
+      { key: "Verification", label: "Verification" },
+      { key: "Premium", label: "Premium" },
+      { key: "Help", label: "Help & support" },
+      { key: "Report", label: "Report & block" },
+      { key: "ChatDetails", label: "Chat details" },
+    ],
+  },
+  {
+    group: "Web portals",
+    items: [
+      { key: "VenueLogin", label: "Venue owner" },
+      { key: "OrgLogin", label: "Organizer" },
+      { key: "AdminLogin", label: "Admin" },
+    ],
+  },
+];
+
+const listFrom = (data) => (
+  Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : []
+);
+
+const formatGameTime = (value) => (
+  value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Time not set"
+);
+
+const getDefaultGameDateTime = () => {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const year = tomorrow.getFullYear();
+  const month = String(tomorrow.getMonth() + 1).padStart(2, "0");
+  const day = String(tomorrow.getDate()).padStart(2, "0");
+  return { date: `${year}-${month}-${day}`, time: "18:00" };
+};
+
+const createInitialNewGame = () => {
+  const { date, time } = getDefaultGameDateTime();
+  return {
+    title: "",
+    sport: "badminton",
+    venue_name: "",
+    address: "",
+    date,
+    time,
+    max_players: 4,
+    skill_level: "any",
+  };
+};
+
+function Dashboard({ initialTab = "discover" }) {
+  const navigate = useNavigate();
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [games, setGames] = useState([]);
+  const [venues, setVenues] = useState([]);
+  const [participations, setParticipations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [dataError, setDataError] = useState("");
+  const [createError, setCreateError] = useState("");
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [selectedGameId, setSelectedGameId] = useState(null);
+  const [selectedSport, setSelectedSport] = useState("All");
+  const [viewMode, setViewMode] = useState("list");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [city, setCity] = useState("Delhi");
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showScreensMenu, setShowScreensMenu] = useState(false);
+  const [newGame, setNewGame] = useState(createInitialNewGame);
+
+  useEffect(() => {
+    if (!getToken()) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    let cancelled = false;
+    Promise.all([
+      api("/api/users/me/"),
+      api("/api/profiles/me/"),
+      api("/api/games/"),
+      api("/api/venues/"),
+      api("/api/participation/my/"),
+    ])
+      .then(([account, profileData, gamesData, venuesData, participationsData]) => {
+        if (cancelled) return;
+        if (profileNeedsOnboarding(profileData)) {
+          navigate("/onboarding", { replace: true });
+          return;
+        }
+        setUser(account);
+        setProfile(profileData);
+        setGames(listFrom(gamesData));
+        setVenues(listFrom(venuesData));
+        setParticipations(listFrom(participationsData));
+        if (profileData?.city) setCity(profileData.city);
+        if (initialTab === "admin" && !account.is_staff) {
+          navigate("/dashboard", { replace: true });
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        if (error.status === 401) {
+          clearSession();
+          navigate("/login", { replace: true });
+          return;
+        }
+        setDataError(error.message || "Could not load your dashboard.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTab, navigate]);
+
+  const handleLogout = () => {
+    clearSession();
+    navigate("/login", { replace: true });
+  };
+
+  const refreshLists = async () => {
+    const [gamesData, participationData, venuesData] = await Promise.all([
+      api("/api/games/"),
+      api("/api/participation/my/"),
+      api("/api/venues/"),
+    ]);
+    setGames(listFrom(gamesData));
+    setParticipations(listFrom(participationData));
+    setVenues(listFrom(venuesData));
+  };
+
+  const handleJoinGame = async (gameId) => {
+    setDataError("");
+    try {
+      await api(`/api/participation/${gameId}/join/`, { method: "POST" });
+      await refreshLists();
+    } catch (error) {
+      setDataError(error.message);
+    }
+  };
+
+  const handleLeaveGame = async (gameId) => {
+    setDataError("");
+    try {
+      await api(`/api/participation/${gameId}/leave/`, { method: "POST" });
+      await refreshLists();
+    } catch (error) {
+      setDataError(error.message);
+    }
+  };
+
+  const closeCreateModal = () => {
+    setShowCreateModal(false);
+    setCreateError("");
+    setActiveTab("discover");
+  };
+
+  const handleCreateGame = async (e) => {
+    e.preventDefault();
+    setDataError("");
+    setCreateError("");
+
+    if (!newGame.date || !newGame.time) {
+      setCreateError("Please select both a valid date and time.");
+      return;
+    }
+
+    const [year, month, day] = newGame.date.split("-").map(Number);
+    const [hours, minutes] = newGame.time.split(":").map(Number);
+    const localDateTime = new Date(year, month - 1, day, hours, minutes, 0, 0);
+
+    if (
+      Number.isNaN(localDateTime.getTime()) ||
+      localDateTime.getFullYear() !== year ||
+      localDateTime.getMonth() !== month - 1 ||
+      localDateTime.getDate() !== day
+    ) {
+      setCreateError("Please enter a valid date and time.");
+      return;
+    }
+
+    if (localDateTime.getTime() <= Date.now()) {
+      setCreateError("Game date and time must be in the future.");
+      return;
+    }
+
+    try {
+      const created = await api("/api/games/", {
+        method: "POST",
+        body: {
+          title: newGame.title.trim(),
+          sport: newGame.sport,
+          venue_name: newGame.venue_name.trim(),
+          address: newGame.address.trim(),
+          date_time: localDateTime.toISOString(),
+          max_players: Number(newGame.max_players),
+          skill_level: newGame.skill_level,
+        },
+      });
+      setGames((current) => [created, ...current]);
+      setShowCreateModal(false);
+      setActiveTab("discover");
+      setNewGame(createInitialNewGame());
+    } catch (error) {
+      setCreateError(error.message);
+    }
+  };
+
+  const sportsList = ["All", "Badminton", "Football", "Cricket", "Tennis"];
+
+  const filteredGames = games.filter((game) => {
+    const matchesSport = selectedSport === "All" || game.sport === selectedSport.toLowerCase();
+    const matchesSearch =
+      !searchQuery ||
+      game.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      game.venue_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      game.sport.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesSport && matchesSearch;
+  });
+  const allGames = [
+    ...games,
+    ...participations
+      .map((participation) => participation.game_details)
+      .filter((game) => game && !games.some((item) => item.id === game.id)),
+  ];
+  const selectedGame = allGames.find((game) => game.id === selectedGameId);
+
+  const displayName = profile?.full_name?.split(" ")[0] || user?.username || "Aarav";
+  const avatarLetter = displayName.charAt(0).toUpperCase();
+
+  const handleScreenSelect = (screenKey) => {
+    setShowScreensMenu(false);
+    setDataError("");
+
+    switch (screenKey) {
+      case "Splash":
+        navigate("/splash");
+        return;
+      case "Welcome":
+        navigate("/welcome");
+        return;
+      case "Auth":
+        clearSession();
+        navigate("/login");
+        return;
+      case "Onboarding":
+      case "EditSports":
+        navigate("/onboarding");
+        return;
+      case "Supervised":
+        setSelectedGameId(null);
+        setActiveTab("supervised");
+        return;
+      case "Discover":
+      case "Search":
+        setSelectedGameId(null);
+        setActiveTab("discover");
+        return;
+      case "Create":
+        setSelectedGameId(null);
+        setActiveTab("create");
+        setShowCreateModal(true);
+        return;
+      case "MyGames":
+        setSelectedGameId(null);
+        setActiveTab("mygames");
+        return;
+      case "Chat":
+      case "ChatDetails":
+        setSelectedGameId(null);
+        setActiveTab("chat");
+        return;
+      case "Profile":
+        setSelectedGameId(null);
+        setActiveTab("profile");
+        return;
+      case "GameDetails":
+      case "Participants": {
+        setActiveTab("discover");
+        const target = allGames[0];
+        if (target) {
+          setSelectedGameId(target.id);
+        } else {
+          setDataError("Create or join a game first to view game details.");
+        }
+        return;
+      }
+      case "EditGame": {
+        setActiveTab("discover");
+        const hosted = allGames.find((g) => g.host === user?.id) || allGames[0];
+        if (hosted) {
+          setSelectedGameId(hosted.id);
+        } else {
+          setDataError("No games available to edit yet. Create a game first.");
+        }
+        return;
+      }
+      case "Rating":
+        setSelectedGameId(null);
+        setActiveTab("ratings");
+        return;
+      case "History":
+        setSelectedGameId(null);
+        setActiveTab("history");
+        return;
+      case "Notifications":
+        setSelectedGameId(null);
+        setActiveTab("notifications");
+        return;
+      case "Settings":
+      case "Help":
+      case "Report":
+        setSelectedGameId(null);
+        setActiveTab("account");
+        return;
+      case "AccountSettings":
+        setSelectedGameId(null);
+        setActiveTab("account-settings");
+        return;
+      case "Verification":
+        setSelectedGameId(null);
+        setActiveTab("verification");
+        return;
+      case "Premium":
+        setSelectedGameId(null);
+        setActiveTab("premium");
+        return;
+      case "VenueLogin":
+        setSelectedGameId(null);
+        setActiveTab("venue-owner");
+        return;
+      case "OrgLogin":
+        setSelectedGameId(null);
+        setActiveTab("organizer");
+        return;
+      case "AdminLogin":
+        setSelectedGameId(null);
+        setActiveTab("admin");
+        return;
+      default:
+        setSelectedGameId(null);
+        setActiveTab("discover");
+    }
+  };
+
+  return (
+    <div className="app-viewport discover-screen">
+      {/* Scrollable Main Area */}
+      <div className="discover-scroll">
+        {/* Top Header */}
+        <div className="discover-header">
+          <div className="header-left">
+            <div className="header-top-left">
+              <button
+                type="button"
+                className="menu-drawer-btn"
+                onClick={() => setShowScreensMenu(true)}
+                aria-label="Open all app tabs"
+              >
+                ☰ Tabs
+              </button>
+              <button
+                className="location-badge"
+                onClick={async () => {
+                  const next = city === "Delhi" ? "Gurugram" : city === "Gurugram" ? "Noida" : "Delhi";
+                  setCity(next);
+                  setDataError("");
+                  try {
+                    const updated = await api("/api/profiles/me/", {
+                      method: "PATCH",
+                      body: { city: next },
+                    });
+                    setProfile(updated);
+                  } catch (error) {
+                    setDataError(error.message);
+                  }
+                }}
+              >
+                📍 {city} · Change
+              </button>
+            </div>
+            <h1 className="discover-greeting">Hi, {displayName}</h1>
+          </div>
+
+          <div className="header-actions">
+            <button
+              className="alert-pill"
+              onClick={() => setActiveTab("notifications")}
+            >
+              Alerts
+            </button>
+            <button
+              className="profile-avatar-btn"
+              onClick={() => setShowProfileModal(true)}
+              aria-label="Profile"
+            >
+              {avatarLetter}
+            </button>
+          </div>
+        </div>
+
+        {dataError && <p className="panel-error" role="alert">{dataError}</p>}
+        {loading && <p className="panel-empty">Loading your account and nearby games...</p>}
+
+        {selectedGame && !loading && (
+          <GameDetailsPanel
+            game={selectedGame}
+            currentUserId={user?.id}
+            onBack={() => setSelectedGameId(null)}
+            onChanged={(updated) => {
+              setGames((current) => current.map((game) => (
+                game.id === updated.id ? updated : game
+              )));
+              setParticipations((current) => current.map((participation) => (
+                participation.game === updated.id
+                  ? { ...participation, game_details: updated }
+                  : participation
+              )));
+            }}
+          />
+        )}
+
+        {!selectedGame && (activeTab === "discover" || activeTab === "create") && !loading && (
+          <>
+            <div className="search-wrap">
+              <input
+                type="text"
+                className="search-input"
+                placeholder="Search sport, venue or area..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+
+            <div className="chips-scroller">
+              {sportsList.map((sport) => (
+                <button
+                  key={sport}
+                  className={`filter-chip ${selectedSport === sport ? "active" : ""}`}
+                  onClick={() => setSelectedSport(sport)}
+                >
+                  {sport}
+                </button>
+              ))}
+            </div>
+
+            <div className="section-title">Starting soon</div>
+            <div className="soon-scroller">
+              {games.slice(0, 2).map((game) => (
+                <div key={game.id} className="soon-card">
+                  <span className="soon-badge">{formatGameTime(game.date_time)}</span>
+                  <div className="soon-title">{game.title}</div>
+                  <div className="soon-venue">{game.venue_name}</div>
+                </div>
+              ))}
+              {games.length === 0 && <p className="panel-empty">No upcoming games yet.</p>}
+            </div>
+
+            <div className="games-head">
+              <div className="section-title">Games near you</div>
+              <div className="view-toggle">
+                <button
+                  className={`toggle-btn ${viewMode === "list" ? "active" : ""}`}
+                  onClick={() => setViewMode("list")}
+                >
+                  List
+                </button>
+                <button
+                  className={`toggle-btn ${viewMode === "map" ? "active" : ""}`}
+                  onClick={() => setViewMode("map")}
+                >
+                  Map
+                </button>
+              </div>
+            </div>
+
+            {viewMode === "map" ? (
+              <div className="map-view-placeholder">
+                {filteredGames.slice(0, 3).map((game, index) => (
+                  <div key={game.id} className={`map-pin pin-${index + 1}`}>
+                    {game.sport} · {game.venue_name}
+                  </div>
+                ))}
+                {filteredGames.length === 0 && <p className="map-note">No games match this filter.</p>}
+              </div>
+            ) : (
+              <div className="games-list">
+                {filteredGames.length === 0 ? (
+                  <div className="no-games">No games found for this filter. Create one below!</div>
+                ) : filteredGames.map((game) => (
+                  <div key={game.id} className="game-card">
+                    <div className="game-card-top">
+                      <span className="sport-tag">{game.sport}</span>
+                      <span className="rating-tag">{game.status}</span>
+                    </div>
+
+                    <h3 className="game-card-title">{game.title}</h3>
+
+                    <div className="game-card-details">
+                      <div>🕒 {formatGameTime(game.date_time)}</div>
+                      <div>📍 {game.venue_name} · {game.address}</div>
+                    </div>
+
+                    <div className="game-card-footer">
+                      <div className="game-meta">
+                        <span className="players-count">
+                          👥 {game.confirmed_players || 1}/{game.max_players}
+                        </span>
+                        <span className="level-badge">{game.skill_level}</span>
+                      </div>
+
+                      <button
+                        className={`join-btn ${game.is_joined ? "joined" : ""}`}
+                        onClick={() => handleJoinGame(game.id)}
+                        disabled={game.is_joined}
+                      >
+                        {game.host === user?.id ? "Hosting" : game.is_joined ? "Joined" : "Join Game"}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setSelectedGameId(game.id)}
+                    >
+                      Game details
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {!selectedGame && activeTab === "mygames" && !loading && (
+          <MyGamesPanel
+            participations={participations}
+            onLeave={handleLeaveGame}
+            onSelect={(game) => setSelectedGameId(game.id)}
+          />
+        )}
+        {!selectedGame && activeTab === "chat" && !loading && (
+          <ChatPanel
+            games={games.filter((game) => game.is_joined)}
+            currentUserId={user?.id}
+          />
+        )}
+        {!selectedGame && activeTab === "venues" && !loading && <VenuesPanel venues={venues} />}
+        {!selectedGame && activeTab === "profile" && !loading && (
+          <section className="dashboard-panel">
+            <h2 className="section-title">Your Profile</h2>
+            <div className="modal-info">
+              <div className="info-row">
+                <span>Name</span><strong>{profile?.full_name || user?.username}</strong>
+              </div>
+              <div className="info-row">
+                <span>City</span><strong>{profile?.city || city}</strong>
+              </div>
+              <div className="info-row">
+                <span>Sports</span>
+                <strong>{profile?.preferred_sports?.map((sport) => sport.name || sport).join(", ") || "Not set"}</strong>
+              </div>
+              <div className="info-row">
+                <span>Email</span><strong>{user?.email}</strong>
+              </div>
+            </div>
+            <div className="profile-actions">
+              <button className="btn-primary" onClick={() => navigate("/onboarding")}>Edit profile</button>
+              <button className="btn-secondary" onClick={() => setActiveTab("notifications")}>Notifications</button>
+              <button className="btn-secondary" onClick={() => setActiveTab("account")}>Account & safety</button>
+              <button className="btn-secondary" onClick={() => setActiveTab("venue-owner")}>Venue owner portal</button>
+              <button className="btn-secondary" onClick={() => setActiveTab("organizer")}>Organizer portal</button>
+              {user?.is_staff && <button className="btn-secondary" onClick={() => setActiveTab("admin")}>Admin portal</button>}
+              <button className="btn-logout" onClick={handleLogout}>Log out</button>
+            </div>
+          </section>
+        )}
+        {!selectedGame && activeTab === "notifications" && !loading && (
+          <NotificationsPanel onBack={() => setActiveTab("profile")} />
+        )}
+        {!selectedGame && activeTab === "account" && !loading && (
+          <AccountPanel onBack={() => setActiveTab("profile")} />
+        )}
+        {!selectedGame && activeTab === "venue-owner" && !loading && (
+          <VenueOwnerPanel onBack={() => setActiveTab("profile")} />
+        )}
+        {!selectedGame && activeTab === "organizer" && !loading && (
+          <OrganizerPanel onBack={() => setActiveTab("profile")} />
+        )}
+        {!selectedGame && activeTab === "ratings" && !loading && (
+          <RatingsPanel games={allGames} onBack={() => setActiveTab("discover")} />
+        )}
+        {!selectedGame && activeTab === "history" && !loading && (
+          <HistoryPanel
+            participations={participations}
+            games={games}
+            onSelect={(game) => setSelectedGameId(game.id)}
+            onBack={() => setActiveTab("discover")}
+          />
+        )}
+        {!selectedGame && activeTab === "account-settings" && !loading && (
+          <AccountSettingsPanel
+            user={user}
+            profile={profile}
+            onUpdated={(updatedUser, updatedProfile) => {
+              setUser(updatedUser);
+              setProfile(updatedProfile);
+              if (updatedProfile?.city) setCity(updatedProfile.city);
+            }}
+            onBack={() => setActiveTab("profile")}
+          />
+        )}
+        {!selectedGame && activeTab === "verification" && !loading && (
+          <VerificationPanel onBack={() => setActiveTab("profile")} />
+        )}
+        {!selectedGame && activeTab === "premium" && !loading && (
+          <PremiumPanel onBack={() => setActiveTab("profile")} />
+        )}
+        {!selectedGame && activeTab === "supervised" && !loading && (
+          <SupervisedPanel
+            user={user}
+            profile={profile}
+            onOpenSafety={() => setActiveTab("account")}
+            onBack={() => setActiveTab("discover")}
+          />
+        )}
+        {!selectedGame && activeTab === "admin" && !loading && (
+          <section className="dashboard-panel">
+            <button type="button" className="btn-secondary panel-back" onClick={() => setActiveTab("profile")}>
+              ← Back to profile
+            </button>
+            <h2 className="section-title">Admin portal</h2>
+            {user?.is_staff ? (
+              <>
+                <p className="panel-copy">Manage users, venues, organizers, reports, support requests, and platform data.</p>
+                <a className="btn-primary" href={`${API_BASE}/admin/`} target="_blank" rel="noreferrer">Open Django admin</a>
+              </>
+            ) : (
+              <p className="panel-error">Admin portal requires a staff account. Sign in with an admin account to access Django Admin.</p>
+            )}
+          </section>
+        )}
+      </div>
+
+      {/* Bottom Navigation Tab Bar */}
+      <nav className="tab-bar">
+        <button
+          className={`tab-item ${activeTab === "discover" ? "active" : ""}`}
+          onClick={() => setActiveTab("discover")}
+        >
+          <span className="tab-icon">⚡</span>
+          Discover
+        </button>
+        <button
+          className={`tab-item ${activeTab === "create" ? "active" : ""}`}
+          onClick={() => {
+            setActiveTab("create");
+            setShowCreateModal(true);
+          }}
+        >
+          <span className="tab-icon">➕</span>
+          Create
+        </button>
+        <button
+          className={`tab-item ${activeTab === "venues" ? "active" : ""}`}
+          onClick={() => setActiveTab("venues")}
+        >
+          <span className="tab-icon">📍</span>
+          Venues
+        </button>
+        <button
+          className={`tab-item ${activeTab === "mygames" ? "active" : ""}`}
+          onClick={() => setActiveTab("mygames")}
+        >
+          <span className="tab-icon">🏆</span>
+          My Games
+        </button>
+        <button
+          className={`tab-item ${activeTab === "chat" ? "active" : ""}`}
+          onClick={() => setActiveTab("chat")}
+        >
+          <span className="tab-icon">💬</span>
+          Chat
+        </button>
+        <button
+          className={`tab-item ${activeTab === "profile" ? "active" : ""}`}
+          onClick={() => setActiveTab("profile")}
+        >
+          <span className="tab-icon">👤</span>
+          Profile
+        </button>
+      </nav>
+
+      {/* All Tabs Slide-over Drawer (from App_Style.html) */}
+      {showScreensMenu && (
+        <div className="drawer-overlay" onClick={() => setShowScreensMenu(false)}>
+          <aside className="screens-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-head">
+              <div>
+                <h2 className="drawer-title">TRIVAMVIR</h2>
+                <p className="drawer-sub">All app screens & portals</p>
+              </div>
+              <button
+                type="button"
+                className="drawer-close"
+                onClick={() => setShowScreensMenu(false)}
+                aria-label="Close menu"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="drawer-body">
+              {APP_SCREEN_GROUPS.map((section) => (
+                <div key={section.group} className="drawer-group">
+                  <div className="drawer-group-title">{section.group}</div>
+                  {section.items.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className="drawer-item"
+                      onClick={() => handleScreenSelect(item.key)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Profile Modal */}
+      {showProfileModal && (
+        <div className="modal-overlay" onClick={() => setShowProfileModal(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div className="avatar-circle-lg">{avatarLetter}</div>
+              <h2>{profile?.full_name || displayName}</h2>
+              <p className="modal-sub">@{user?.username} · {city}</p>
+            </div>
+
+            <div className="modal-info">
+              <div className="info-row">
+                <span>Skill Level</span>
+                <strong>{profile?.skill_level || "Intermediate"}</strong>
+              </div>
+              <div className="info-row">
+                <span>Phone</span>
+                <strong>+91 {user?.phone_number || "98765 43210"}</strong>
+              </div>
+              <div className="info-row">
+                <span>Email</span>
+                <strong>{user?.email || "player@trivamvir.com"}</strong>
+              </div>
+            </div>
+
+            <div className="modal-buttons">
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  setShowProfileModal(false);
+                  navigate("/onboarding");
+                }}
+              >
+                Edit Sports & Profile
+              </button>
+              <button
+                className="btn-logout"
+                onClick={handleLogout}
+              >
+                Log Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Game Modal */}
+      {showCreateModal && (
+        <div className="modal-overlay" onClick={closeCreateModal}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-top-bar">
+              <button
+                type="button"
+                className="btn-secondary panel-back"
+                onClick={closeCreateModal}
+              >
+                ← Back
+              </button>
+            </div>
+
+            <div className="modal-header">
+              <h2>Host a Game</h2>
+              <p className="modal-sub">Create an open match in {city}</p>
+            </div>
+
+            <form onSubmit={handleCreateGame} className="create-game-form">
+              <label>Match Title</label>
+              <input
+                type="text"
+                className="auth-input"
+                placeholder="e.g. Doubles practice - need 2"
+                value={newGame.title}
+                onChange={(e) => setNewGame({ ...newGame, title: e.target.value })}
+                required
+              />
+
+              <label>Sport</label>
+              <select
+                className="auth-input"
+                value={newGame.sport}
+                onChange={(e) => setNewGame({ ...newGame, sport: e.target.value })}
+              >
+                {["badminton", "football", "cricket", "basketball", "tennis", "volleyball", "table_tennis", "running", "other"].map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+
+              <label>Venue Name</label>
+              <input
+                type="text"
+                className="auth-input"
+                placeholder="e.g. Decathlon Arena"
+                value={newGame.venue_name}
+                onChange={(e) => setNewGame({ ...newGame, venue_name: e.target.value })}
+                required
+              />
+
+              <label>Address</label>
+              <input
+                type="text"
+                className="auth-input"
+                placeholder="Venue address"
+                value={newGame.address}
+                onChange={(e) => setNewGame({ ...newGame, address: e.target.value })}
+                required
+              />
+
+              <div className="panel-time-row">
+                <div>
+                  <label>Date</label>
+                  <input
+                    type="date"
+                    className="auth-input datetime-input"
+                    value={newGame.date}
+                    onChange={(e) => setNewGame({ ...newGame, date: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>Time</label>
+                  <input
+                    type="time"
+                    className="auth-input datetime-input"
+                    value={newGame.time}
+                    onChange={(e) => setNewGame({ ...newGame, time: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+
+              <label>Maximum players</label>
+              <input
+                type="number"
+                min="2"
+                max="100"
+                className="auth-input"
+                value={newGame.max_players}
+                onChange={(e) => setNewGame({ ...newGame, max_players: e.target.value })}
+                required
+              />
+
+              <label>Skill level</label>
+              <select
+                className="auth-input"
+                value={newGame.skill_level}
+                onChange={(e) => setNewGame({ ...newGame, skill_level: e.target.value })}
+              >
+                {["any", "beginner", "intermediate", "advanced"].map((level) => (
+                  <option key={level} value={level}>{level}</option>
+                ))}
+              </select>
+
+              {createError && <p className="panel-error" role="alert">{createError}</p>}
+
+              <div className="panel-actions" style={{ marginTop: 16 }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={closeCreateModal}
+                >
+                  Back
+                </button>
+                <button type="submit" className="btn-primary">
+                  Publish Game
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default Dashboard;

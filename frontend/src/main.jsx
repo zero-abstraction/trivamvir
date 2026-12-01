@@ -1,21 +1,34 @@
 import { StrictMode } from 'react';
-import { createBrowserRouter, RouterProvider, useNavigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { createRoot } from 'react-dom/client';
-import HomeScreen from './pages/HomeScreen/HomeScreen';
-import Login from './pages/Login/Login'
+import Splash from './pages/Splash/Splash';
+import Welcome from './pages/Welcome/Welcome';
+import Login from './pages/Login/Login';
+import LoginSuccess from './pages/LoginSuccess/LoginSuccess';
+import Onboarding from './pages/Onboarding/Onboarding';
+import Dashboard from './pages/Dashboard/Dashboard';
+import './global.css';
 
-
-
-// Create a Browser Router
+// Master Router configured in the desired prototype order:
+// 1. Splash -> 2. Welcome -> 3. Auth (Login/Register) -> 4. LoginSuccess -> 5. Onboarding -> 6. Discover (Dashboard)
 const router = createBrowserRouter([
-  {path: "/", element: <HomeScreen/>},
-  {path: "/login", element: <Login />}
+  { path: "/", element: <Splash /> },
+  { path: "/splash", element: <Splash /> },
+  { path: "/welcome", element: <Welcome /> },
+  { path: "/login", element: <Login /> },
+  { path: "/auth", element: <Login /> },
+  { path: "/login-success", element: <LoginSuccess /> },
+  { path: "/onboarding", element: <Onboarding /> },
+  { path: "/dashboard", element: <Dashboard /> },
+  { path: "/discover", element: <Dashboard /> },
+  { path: "/portal/venue-owner", element: <Dashboard initialTab="venue-owner" /> },
+  { path: "/portal/organizer", element: <Dashboard initialTab="organizer" /> },
+  { path: "/portal/admin", element: <Dashboard initialTab="admin" /> },
+  { path: "*", element: <Splash /> },
 ]);
 
-
-// React code to render directly onto index.html 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-  <RouterProvider router={router} />
+    <RouterProvider router={router} />
   </StrictMode>
 );

@@ -7,8 +7,10 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import PermissionDenied
 
 from games.models import Game
+from notifications.models import Notification
 from .models import GameParticipation
 from .serializers import GameParticipationSerializer
 
@@ -22,6 +24,28 @@ class MyParticipationsView(generics.ListAPIView):
         return GameParticipation.objects.filter(
             player=self.request.user
         ).select_related('game')
+
+
+class GameParticipantsView(generics.ListAPIView):
+    serializer_class = GameParticipationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        game = get_object_or_404(Game, pk=self.kwargs['game_id'])
+        user = self.request.user
+        is_confirmed_player = GameParticipation.objects.filter(
+            game=game,
+            player=user,
+            status='confirmed',
+        ).exists()
+        if game.host_id != user.id and not is_confirmed_player:
+            raise PermissionDenied(
+                'Only the game host and confirmed players can view participants.'
+            )
+        return GameParticipation.objects.filter(
+            game=game,
+            status='confirmed',
+        ).select_related('game', 'player')
 
 
 class JoinGameView(APIView):
@@ -83,6 +107,14 @@ class JoinGameView(APIView):
                     status=new_status
                 )
 
+            Notification.objects.create(
+                recipient=game.host,
+                title='New game participant',
+                message=f'{request.user.username} {new_status} your game "{game.title}".',
+                notification_type='game_joined',
+                related_game=game,
+            )
+
         return Response(
             GameParticipationSerializer(participation).data,
             status=status.HTTP_201_CREATED
@@ -113,6 +145,14 @@ class LeaveGameView(APIView):
 
             participation.status = 'cancelled'
             participation.save()
+            if game.host_id != request.user.id:
+                Notification.objects.create(
+                    recipient=game.host,
+                    title='A player left your game',
+                    message=f'{request.user.username} left "{game.title}".',
+                    notification_type='game_updated',
+                    related_game=game,
+                )
 
             promoted_player = None
 
@@ -128,6 +168,13 @@ class LeaveGameView(APIView):
                 if promoted_player:
                     promoted_player.status = 'confirmed'
                     promoted_player.save()
+                    Notification.objects.create(
+                        recipient=promoted_player.player,
+                        title='You joined the game',
+                        message=f'A place opened in "{game.title}" and you are now confirmed.',
+                        notification_type='waitlist_promoted',
+                        related_game=game,
+                    )
 
         return Response({
             "message": "You have left the game.",

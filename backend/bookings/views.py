@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from .models import Booking
 from .serializers import BookingSerializer
+from notifications.models import Notification
 
 
 class MyBookingsView(generics.ListCreateAPIView):
@@ -66,6 +67,12 @@ class ManageBookingView(APIView):
 
         booking.status = new_status
         booking.save()
+        Notification.objects.create(
+            recipient=booking.player,
+            title='Venue booking update',
+            message=f'Your booking at {booking.venue.name} was {new_status}.',
+            notification_type='booking_update',
+        )
 
         return Response(BookingSerializer(booking).data)
 
@@ -96,6 +103,12 @@ class CancelBookingView(APIView):
 
         booking.status = 'cancelled'
         booking.save()
+        Notification.objects.create(
+            recipient=booking.venue.owner,
+            title='Venue booking cancelled',
+            message=f'A booking at {booking.venue.name} was cancelled.',
+            notification_type='booking_update',
+        )
 
         return Response({
             "message": "Booking cancelled successfully."

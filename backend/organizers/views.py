@@ -1,4 +1,5 @@
 
+from django.shortcuts import get_object_or_404
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 
@@ -21,6 +22,7 @@ class MyOrganizerProfileView(generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_object(self):
-        return OrganizerProfile.objects.get(
-            user=self.request.user
+        return get_object_or_404(
+            OrganizerProfile,
+            user=self.request.user,
         )

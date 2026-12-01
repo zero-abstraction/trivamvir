@@ -22,6 +22,7 @@ urlpatterns = [
    path('api-auth/', include('rest_framework.urls')),
 
     path('api/users/', include('users.urls')),
+    path('api/profiles/', include('profiles.urls')),
     path('api/games/', include('games.urls')),
     path('api/venues/', include('venues.urls')),
     path('api/sports/', include('sports.urls')),
@@ -30,7 +31,9 @@ urlpatterns = [
     path('api/ratings/', include('ratings.urls')),
     path('api/notifications/', include('notifications.urls')),
     path('api/safety/', include('safety.urls')),
-    path('api/organizers',include('organizers.urls')),
+    path('api/organizers/', include('organizers.urls')),
     path('api/subscriptions/', include('subscriptions.urls')),
     path('api/bookings/', include('bookings.urls')),
+    path('api/chat/', include('chat.urls')),
+    path('api/support/', include('support.urls')),
 ]

@@ -26,10 +26,16 @@ class VenueListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticatedOrReadOnly]
 
     def get_queryset(self):
-        return Venue.objects.filter(
+        public_venues = Venue.objects.filter(
             is_approved=True,
             is_listed=True
         )
+        if (
+            self.request.user.is_authenticated
+            and self.request.query_params.get('mine') == '1'
+        ):
+            return Venue.objects.filter(owner=self.request.user)
+        return public_venues
 
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)

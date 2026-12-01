@@ -1,137 +1,166 @@
-body{
-    background-color: black;
-    color: white;
-    font-family: 'Raleway', sans-serif;
-    margin: 0; 
-    padding: 0;
+.auth-screen {
+  padding: 48px 24px 32px;
+  background: #000000;
+  overflow-y: auto;
 }
-#navBar {
+
+.auth-back {
+  color: #A3A3A3;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 24px;
+  transition: color 0.15s ease;
+}
+
+.auth-back:hover {
+  color: #FFFFFF;
+}
+
+.auth-header {
+  margin-bottom: 28px;
+}
+
+.auth-title {
+  font-family: 'Space Grotesk', -apple-system, sans-serif;
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 1.1;
+  color: #FFFFFF;
+}
+
+.auth-subtitle {
+  margin-top: 10px;
+  color: #A3A3A3;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.auth-form {
   display: flex;
-  justify-content: space-between; 
-  padding: 0 5%;                
+  flex-direction: column;
+  flex: 1;
+}
+
+.auth-label {
+  color: #A3A3A3;
+  font-size: 13px;
+  margin-top: 16px;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.auth-input {
   width: 100%;
-  box-sizing: border-box;       
-  height: 80px;                 
-  background-color: rgb(24, 24, 24);
-  align-items: center;
+  height: 52px;
+  background: #111111;
+  border: 1px solid #292929;
+  border-radius: 14px;
+  padding: 0 16px;
+  color: #FFFFFF;
+  font-size: 16px;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease;
 }
 
-#navBar #logo {
+.auth-input:focus {
+  border-color: #FF6500 !important;
+}
+
+.phone-row {
+  display: flex;
+  gap: 10px;
+}
+
+.country-code {
+  height: 52px;
+  padding: 0 16px;
+  background: #111111;
+  border: 1px solid #292929;
+  border-radius: 14px;
   display: flex;
   align-items: center;
-  gap: 15px; 
+  font-weight: 500;
+  color: #FFFFFF;
+  user-select: none;
 }
 
-#navBar img {
-  width: 50px; 
-  height: 50px;
+.phone-input {
+  flex: 1;
+  font-size: 17px;
+  letter-spacing: 0.05em;
 }
 
-#LOGIN{
-    display: flex; 
-    margin: 30px;
-    gap: 60px;
+.auth-error {
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: rgba(255, 101, 0, 0.12);
+  border: 1px solid #FF6500;
+  border-radius: 10px;
+  color: #ff8a65;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
-#LOGIN #quote{
-    font-size: 100px;
-    justify-self: left;
+.auth-spacer {
+  flex: 1;
+  min-height: 24px;
 }
 
-#login-form{
-    display: flex;
-    justify-content: center;
-    width: 500px;
-    height: auto;
-    border: 0.3px solid rgb(12, 12, 12);
-    border-radius: 10px;
-    background-color: rgb(10, 10, 10);
+.auth-submit-btn {
+  margin-top: 16px;
+  background: #FF6500;
+  color: #000000;
+  font-weight: 600;
+  font-size: 16px;
+  border: none;
+  border-radius: 14px;
+  height: 52px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
-#login-form-page{
-    margin: 30px;
-    display: flex;
-    flex-direction: column;
+.auth-submit-btn:hover {
+  background-color: #ff7a1a;
 }
 
-#login-form-page a{
-    font-size: 15px;
-    color: gray;
-    text-decoration: none;
+.auth-submit-btn:active {
+  transform: scale(0.98);
 }
 
-#login-form-page a:hover{
-    color: orangered;
+.auth-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
-#login-form-page h1{
-    font-size: 30px;
+.auth-toggle {
+  margin-top: 18px;
+  text-align: center;
 }
 
-#login-form-page p{
-    gap: 30px;
-    font-size: 15px;
-    color: gray;
+.auth-toggle p {
+  color: #A3A3A3;
+  font-size: 14px;
 }
 
-#phone{
-    display: flex;
-    flex-direction: column;
+.toggle-btn {
+  background: none;
+  border: none;
+  color: #FF6500;
+  font-weight: 600;
+  padding: 0;
+  margin-left: 4px;
+  font-size: 14px;
 }
 
-#phone #phone-input{
-    display: flex;
-    justify-content: center;
-    align-items: center;
+.toggle-btn:hover {
+  text-decoration: underline;
 }
 
-#login-form-page #phone input{
-    background-color: black;
-    border: 0.3px solid rgb(12, 12, 12);
-    color: white;
-    font-size: large;
-    text-align: center;
-    width: 300px;
-    height: 50px;
-    border-radius: 10px; 
+.auth-terms {
+  margin-top: 16px;
+  color: #737373;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.4;
 }
-
-#login-form-page #phone #number-code{
-    appearance: none;
-    background-color: black;
-    border: 0.3px solid rgb(12, 12, 12);
-    color: white;
-    text-align: center;
-    width: 70px;
-    height: 50px;
-    border-radius: 10px; 
-}
-
-#login-form-page #phone #phone-redirect #btn1{
-    background: none;
-    border: none;
-    color: gray;
-    font-size: 15px;
-    text-align: left;
-}
-#login-form-page #phone #phone-redirect #btn1:hover{
-    color: orangered;
-}
-
-#login-form-page #btn2{
-    margin-top: 100px;
-    width: 100%;
-    height: 50px;
-    text-align: center;
-    color: white;
-    background-color: orangered;
-    border: none;
-    border-radius: 10px;
-    transition: transform 0.5s ease, background-color 0.5s ease;
-}
-
-#login-form-page #btn2:hover{
-    background-color: #ff5722;
-    transform: scale(1.05);
-}
-

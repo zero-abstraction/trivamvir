@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-opi@8%m2(wlw%_49*)xp8#rcv%q7m9knlqwdy038k5m1poy5v%
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*']
 
 
 # Application definition
@@ -56,9 +56,12 @@ INSTALLED_APPS = [
     "organizers",
     "subscriptions",
     "bookings",
+    "chat",
+    "support",
 ]
 
 MIDDLEWARE = [
+    'config.cors.DevCorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',

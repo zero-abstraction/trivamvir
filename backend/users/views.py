@@ -4,12 +4,26 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authtoken.models import Token
 
+from profiles.models import Profile
+
 from .models import User
 from .serializers import (
     UserRegistrationSerializer,
     UserProfileSerializer,
     UserLoginSerializer
 )
+
+
+def needs_onboarding(user):
+    try:
+        profile = getattr(user, 'profile', None)
+        if profile is None:
+            return True
+        full_name = (profile.full_name or '').strip()
+        city = (profile.city or '').strip()
+        return not (full_name and city)
+    except Exception:
+        return True
 
 
 class RegisterView(APIView):
@@ -22,9 +36,15 @@ class RegisterView(APIView):
 
         if serializer.is_valid():
             user = serializer.save()
+            token, created = Token.objects.get_or_create(user=user)
 
             return Response(
-                UserProfileSerializer(user).data,
+                {
+                    'message': 'Account created',
+                    'token': token.key,
+                    'needs_onboarding': needs_onboarding(user),
+                    'user': UserProfileSerializer(user).data,
+                },
                 status=status.HTTP_201_CREATED
             )
 
@@ -53,6 +73,7 @@ class LoginView(APIView):
             return Response({
                 'message': 'Login successful',
                 'token': token.key,
+                'needs_onboarding': needs_onboarding(user),
                 'user': UserProfileSerializer(user).data
             })
 

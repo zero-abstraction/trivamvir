@@ -1,0 +1,43 @@
+#navBar {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 5%;
+  width: 100%;
+  box-sizing: border-box;
+  height: 80px;
+  background-color: rgb(24, 24, 24);
+  align-items: center;
+}
+
+#navBar #logo {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+#navBar #logo h1 {
+  font-size: 24px;
+  margin: 0;
+}
+
+#navBar img {
+  width: 50px;
+  height: 50px;
+}
+
+#navigate {
+  display: flex;
+  justify-content: flex-end;
+  gap: 30px;
+}
+
+#navigate a {
+  text-decoration: none;
+  color: white;
+  font-weight: 500;
+  transition: color 0.2s ease;
+}
+
+#navigate a:hover {
+  color: orangered;
+}

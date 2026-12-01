@@ -81,6 +81,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'last_name',
             'phone_number',
             'is_verified',
+            'is_staff',
+            'is_superuser',
             'date_joined'
         ]
 
@@ -88,5 +90,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id',
             'email',
             'is_verified',
+            'is_staff',
+            'is_superuser',
             'date_joined'
         ]
