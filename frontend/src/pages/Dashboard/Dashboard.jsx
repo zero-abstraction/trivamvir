@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { API_BASE, api, clearSession, getToken, profileNeedsOnboarding } from "../../api";
+
+const LocationPicker = lazy(() => import("../../components/LocationPicker"));
 import {
   ChatPanel,
   GameDetailsPanel,
@@ -102,6 +104,8 @@ const createInitialNewGame = () => {
     sport: "badminton",
     venue_name: "",
     address: "",
+    latitude: null,
+    longitude: null,
     date,
     time,
     max_players: 4,
@@ -119,8 +123,11 @@ function Dashboard({ initialTab = "discover" }) {
   const [loading, setLoading] = useState(true);
   const [dataError, setDataError] = useState("");
   const [createError, setCreateError] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [joiningGameId, setJoiningGameId] = useState(null);
   const [activeTab, setActiveTab] = useState(initialTab);
   const [selectedGameId, setSelectedGameId] = useState(null);
+  const [chatGameId, setChatGameId] = useState("");
   const [selectedSport, setSelectedSport] = useState("All");
   const [viewMode, setViewMode] = useState("list");
   const [searchQuery, setSearchQuery] = useState("");
@@ -196,11 +203,14 @@ function Dashboard({ initialTab = "discover" }) {
 
   const handleJoinGame = async (gameId) => {
     setDataError("");
+    setJoiningGameId(gameId);
     try {
       await api(`/api/participation/${gameId}/join/`, { method: "POST" });
       await refreshLists();
     } catch (error) {
       setDataError(error.message);
+    } finally {
+      setJoiningGameId(null);
     }
   };
 
@@ -217,13 +227,26 @@ function Dashboard({ initialTab = "discover" }) {
   const closeCreateModal = () => {
     setShowCreateModal(false);
     setCreateError("");
+    setPinError("");
     setActiveTab("discover");
+  };
+
+  const selectBottomTab = (tab) => {
+    setSelectedGameId(null);
+    setActiveTab(tab);
   };
 
   const handleCreateGame = async (e) => {
     e.preventDefault();
     setDataError("");
     setCreateError("");
+    setPinError("");
+
+    if (newGame.latitude === null || newGame.longitude === null) {
+      setPinError("Please pin the match location on the map before creating.");
+      setCreateError("Please pin the match location on the map.");
+      return;
+    }
 
     if (!newGame.date || !newGame.time) {
       setCreateError("Please select both a valid date and time.");
@@ -257,6 +280,9 @@ function Dashboard({ initialTab = "discover" }) {
           sport: newGame.sport,
           venue_name: newGame.venue_name.trim(),
           address: newGame.address.trim(),
+          address_text: newGame.address.trim(),
+          latitude: newGame.latitude,
+          longitude: newGame.longitude,
           date_time: localDateTime.toISOString(),
           max_players: Number(newGame.max_players),
           skill_level: newGame.skill_level,
@@ -471,6 +497,19 @@ function Dashboard({ initialTab = "discover" }) {
           <GameDetailsPanel
             game={selectedGame}
             currentUserId={user?.id}
+            canOpenChat={
+              selectedGame.host === user?.id ||
+              participations.some(
+                (p) => p.game === selectedGame.id && p.status === "confirmed"
+              )
+            }
+            onOpenChat={(targetGameId) => {
+              setChatGameId(String(targetGameId));
+              setSelectedGameId(null);
+              setActiveTab("chat");
+            }}
+            onJoin={handleJoinGame}
+            onLeave={handleLeaveGame}
             onBack={() => setSelectedGameId(null)}
             onChanged={(updated) => {
               setGames((current) => current.map((game) => (
@@ -605,8 +644,15 @@ function Dashboard({ initialTab = "discover" }) {
         )}
         {!selectedGame && activeTab === "chat" && !loading && (
           <ChatPanel
-            games={games.filter((game) => game.is_joined)}
+            games={games.filter(
+              (game) =>
+                game.host === user?.id ||
+                participations.some(
+                  (p) => p.game === game.id && p.status === "confirmed"
+                )
+            )}
             currentUserId={user?.id}
+            initialGameId={chatGameId}
           />
         )}
         {!selectedGame && activeTab === "venues" && !loading && <VenuesPanel venues={venues} />}
@@ -706,19 +752,34 @@ function Dashboard({ initialTab = "discover" }) {
         )}
       </div>
 
+      {selectedGame &&
+        !loading &&
+        selectedGame.host !== user?.id &&
+        selectedGame.status === "open" &&
+        !selectedGame.is_joined && (
+          <button
+            type="button"
+            className="btn-primary floating-join-btn"
+            disabled={joiningGameId === selectedGame.id}
+            onClick={() => handleJoinGame(selectedGame.id)}
+          >
+            {joiningGameId === selectedGame.id ? "Joining..." : "Join"}
+          </button>
+        )}
+
       {/* Bottom Navigation Tab Bar */}
       <nav className="tab-bar">
         <button
-          className={`tab-item ${activeTab === "discover" ? "active" : ""}`}
-          onClick={() => setActiveTab("discover")}
+          className={`tab-item ${!selectedGame && activeTab === "discover" ? "active" : ""}`}
+          onClick={() => selectBottomTab("discover")}
         >
           <span className="tab-icon">⚡</span>
           Discover
         </button>
         <button
-          className={`tab-item ${activeTab === "create" ? "active" : ""}`}
+          className={`tab-item ${!selectedGame && activeTab === "create" ? "active" : ""}`}
           onClick={() => {
-            setActiveTab("create");
+            selectBottomTab("create");
             setShowCreateModal(true);
           }}
         >
@@ -726,29 +787,29 @@ function Dashboard({ initialTab = "discover" }) {
           Create
         </button>
         <button
-          className={`tab-item ${activeTab === "venues" ? "active" : ""}`}
-          onClick={() => setActiveTab("venues")}
+          className={`tab-item ${!selectedGame && activeTab === "venues" ? "active" : ""}`}
+          onClick={() => selectBottomTab("venues")}
         >
           <span className="tab-icon">📍</span>
           Venues
         </button>
         <button
-          className={`tab-item ${activeTab === "mygames" ? "active" : ""}`}
-          onClick={() => setActiveTab("mygames")}
+          className={`tab-item ${!selectedGame && activeTab === "mygames" ? "active" : ""}`}
+          onClick={() => selectBottomTab("mygames")}
         >
           <span className="tab-icon">🏆</span>
           My Games
         </button>
         <button
-          className={`tab-item ${activeTab === "chat" ? "active" : ""}`}
-          onClick={() => setActiveTab("chat")}
+          className={`tab-item ${!selectedGame && activeTab === "chat" ? "active" : ""}`}
+          onClick={() => selectBottomTab("chat")}
         >
           <span className="tab-icon">💬</span>
           Chat
         </button>
         <button
-          className={`tab-item ${activeTab === "profile" ? "active" : ""}`}
-          onClick={() => setActiveTab("profile")}
+          className={`tab-item ${!selectedGame && activeTab === "profile" ? "active" : ""}`}
+          onClick={() => selectBottomTab("profile")}
         >
           <span className="tab-icon">👤</span>
           Profile
@@ -900,6 +961,23 @@ function Dashboard({ initialTab = "discover" }) {
                 onChange={(e) => setNewGame({ ...newGame, address: e.target.value })}
                 required
               />
+
+              <label>Pin Location on Map</label>
+              <Suspense fallback={<p className="panel-hint">Loading map...</p>}>
+                <LocationPicker
+                  addressText={newGame.address}
+                  onAddressTextChange={(addr) =>
+                    setNewGame((current) => ({ ...current, address: addr }))
+                  }
+                  latitude={newGame.latitude}
+                  longitude={newGame.longitude}
+                  onLocationChange={({ latitude, longitude }) => {
+                    setPinError("");
+                    setNewGame((current) => ({ ...current, latitude, longitude }));
+                  }}
+                  error={pinError}
+                />
+              </Suspense>
 
               <div className="panel-time-row">
                 <div>

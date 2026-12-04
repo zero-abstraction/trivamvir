@@ -5,6 +5,13 @@ export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
 }
 
+export function getChatWebSocketUrl(gameId) {
+  const wsBase = API_BASE.replace(/^http/i, "ws");
+  const token = getToken();
+  const query = token ? `?token=${encodeURIComponent(token)}` : "";
+  return `${wsBase}/ws/chat/${gameId}/${query}`;
+}
+
 export function saveSession(token) {
   localStorage.setItem(TOKEN_KEY, token);
 }

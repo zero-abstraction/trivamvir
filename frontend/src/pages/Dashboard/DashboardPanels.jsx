@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { api } from "../../api";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { api, getChatWebSocketUrl } from "../../api";
+
+const LocationMap = lazy(() => import("../../components/LocationMap"));
 
 function formatDate(value) {
   if (!value) return "Time not set";
@@ -56,10 +58,20 @@ export function MyGamesPanel({ participations, onLeave, onSelect }) {
   );
 }
 
-export function GameDetailsPanel({ game, currentUserId, onBack, onChanged }) {
+export function GameDetailsPanel({
+  game,
+  currentUserId,
+  canOpenChat = false,
+  onOpenChat,
+  onJoin,
+  onLeave,
+  onBack,
+  onChanged,
+}) {
   const [participants, setParticipants] = useState([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [form, setForm] = useState({
     title: game.title,
     venue_name: game.venue_name,
@@ -79,7 +91,7 @@ export function GameDetailsPanel({ game, currentUserId, onBack, onChanged }) {
     return () => {
       cancelled = true;
     };
-  }, [game.id]);
+  }, [game.id, game.is_joined, game.confirmed_players]);
 
   const updateGame = async (updates) => {
     setSaving(true);
@@ -127,6 +139,32 @@ export function GameDetailsPanel({ game, currentUserId, onBack, onChanged }) {
   const isHost = game.host === currentUserId;
   const gameHasPassed = new Date(game.date_time).getTime() <= Date.now();
 
+  const handleJoinClick = async () => {
+    if (!onJoin) return;
+    setJoining(true);
+    setError("");
+    try {
+      await onJoin(game.id);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handleLeaveClick = async () => {
+    if (!onLeave) return;
+    setJoining(true);
+    setError("");
+    try {
+      await onLeave(game.id);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setJoining(false);
+    }
+  };
+
   return (
     <section className="dashboard-panel">
       <button className="btn-secondary panel-back" onClick={onBack}>Back to games</button>
@@ -139,6 +177,34 @@ export function GameDetailsPanel({ game, currentUserId, onBack, onChanged }) {
         <p className="panel-copy">{formatDate(game.date_time)} · {game.venue_name}, {game.address}</p>
         <p className="panel-copy">{game.description || "No game description."}</p>
         <p className="panel-hint">{game.confirmed_players || 1} / {game.max_players} players · {game.skill_level}</p>
+        <Suspense fallback={<p className="panel-hint">Loading map...</p>}>
+          <LocationMap
+            latitude={game.latitude}
+            longitude={game.longitude}
+            addressText={game.address_text || game.address}
+          />
+        </Suspense>
+        <div className="location-map-header">
+          {!isHost && game.status === "open" && game.is_joined && onLeave && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={joining}
+              onClick={handleLeaveClick}
+            >
+              {joining ? "Updating..." : "Leave match"}
+            </button>
+          )}
+          {canOpenChat && onOpenChat && game.status !== "cancelled" && (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => onOpenChat(game.id)}
+            >
+              Open chat
+            </button>
+          )}
+        </div>
       </div>
 
       {isHost && game.status === "open" && (
@@ -180,12 +246,35 @@ export function GameDetailsPanel({ game, currentUserId, onBack, onChanged }) {
   );
 }
 
-export function ChatPanel({ games, currentUserId }) {
+function mergeUniqueMessages(existing, incomingList) {
+  const seen = new Set(existing.map((item) => item.id));
+  const merged = [...existing];
+  for (const item of incomingList) {
+    if (item && !seen.has(item.id)) {
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
   const [gameId, setGameId] = useState("");
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
+  const [wsStatus, setWsStatus] = useState("disconnected");
+  const wsRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+  const reconnectAttemptRef = useRef(0);
+
+  useEffect(() => {
+    if (initialGameId && games.some((game) => String(game.id) === String(initialGameId))) {
+      setGameId(String(initialGameId));
+    }
+  }, [initialGameId, games]);
 
   useEffect(() => {
     if (!games.length) {
@@ -193,49 +282,157 @@ export function ChatPanel({ games, currentUserId }) {
       return;
     }
     if (!games.some((game) => String(game.id) === gameId)) {
-      setGameId(String(games[0].id));
+      const preferred =
+        initialGameId && games.some((game) => String(game.id) === String(initialGameId))
+          ? String(initialGameId)
+          : String(games[0].id);
+      setGameId(preferred);
     }
-  }, [games, gameId]);
+  }, [games, gameId, initialGameId]);
+
+  const selectedGame = games.find((game) => String(game.id) === gameId) || null;
+  const isReadOnly = Boolean(
+    selectedGame && (selectedGame.status === "completed" || selectedGame.status === "cancelled")
+  );
 
   useEffect(() => {
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close(1000, "Switching game chat");
+      wsRef.current = null;
+    }
+
     if (!gameId) {
       setMessages([]);
+      setLoadingMessages(false);
+      setWsStatus("disconnected");
       return undefined;
     }
 
     let cancelled = false;
-    const loadMessages = async () => {
+    setMessages([]);
+    setError("");
+    setLoadingMessages(true);
+    reconnectAttemptRef.current = 0;
+
+    const loadHistory = async () => {
       try {
-        const data = await api(`/api/chat/?game=${gameId}`);
+        const data = await api(`/api/chat/?game=${gameId}&page=1&page_size=50`);
         if (!cancelled) {
-          setMessages(Array.isArray(data) ? data : data.results || []);
-          setError("");
+          const history = Array.isArray(data) ? data : data.results || [];
+          setMessages((current) => mergeUniqueMessages(history, current));
         }
       } catch (requestError) {
         if (!cancelled) setError(requestError.message);
+      } finally {
+        if (!cancelled) setLoadingMessages(false);
       }
     };
 
-    loadMessages();
-    const intervalId = window.setInterval(loadMessages, 5000);
+    loadHistory();
+
+    if (isReadOnly) {
+      setWsStatus("closed");
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const connectWebSocket = () => {
+      if (cancelled) return;
+      setWsStatus(reconnectAttemptRef.current > 0 ? "reconnecting" : "connecting");
+
+      const socket = new WebSocket(getChatWebSocketUrl(gameId));
+      wsRef.current = socket;
+
+      socket.onopen = () => {
+        if (cancelled) {
+          socket.close(1000, "Stale connection");
+          return;
+        }
+        reconnectAttemptRef.current = 0;
+        setWsStatus("connected");
+        setError("");
+      };
+
+      socket.onmessage = (event) => {
+        if (cancelled) return;
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === "chat_message" && payload.message) {
+            if (String(payload.message.game) === String(gameId)) {
+              setMessages((current) => mergeUniqueMessages(current, [payload.message]));
+            }
+          } else if (payload.type === "error") {
+            setError(payload.detail || "Unable to deliver message.");
+          }
+        } catch {
+          setError("Received an invalid message from the server.");
+        }
+      };
+
+      socket.onerror = () => {
+        if (!cancelled) {
+          setError("WebSocket connection error.");
+        }
+      };
+
+      socket.onclose = (event) => {
+        if (wsRef.current === socket) {
+          wsRef.current = null;
+        }
+        if (cancelled) return;
+
+        if (event.code === 4001 || event.code === 4003) {
+          setWsStatus("disconnected");
+          setError("You are not authorized to access this game's chat.");
+          return;
+        }
+
+        setWsStatus("reconnecting");
+        const delayMs = Math.min(1000 * 2 ** reconnectAttemptRef.current, 10000);
+        reconnectAttemptRef.current += 1;
+        reconnectTimerRef.current = window.setTimeout(connectWebSocket, delayMs);
+      };
+    };
+
+    connectWebSocket();
+
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
+      if (reconnectTimerRef.current) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      if (wsRef.current) {
+        wsRef.current.close(1000, "Leaving chat");
+        wsRef.current = null;
+      }
     };
-  }, [gameId]);
+  }, [gameId, isReadOnly]);
 
   const sendMessage = async (event) => {
     event.preventDefault();
-    if (!message.trim() || !gameId) return;
+    const trimmed = message.trim();
+    if (!trimmed || !gameId || isReadOnly) return;
+
+    setError("");
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ message: trimmed }));
+      setMessage("");
+      return;
+    }
 
     setSending(true);
-    setError("");
     try {
       const created = await api("/api/chat/", {
         method: "POST",
-        body: { game: Number(gameId), message: message.trim() },
+        body: { game: Number(gameId), message: trimmed },
       });
-      setMessages((current) => [...current, created]);
+      setMessages((current) => mergeUniqueMessages(current, [created]));
       setMessage("");
     } catch (requestError) {
       setError(requestError.message);
@@ -262,32 +459,45 @@ export function ChatPanel({ games, currentUserId }) {
               <option key={game.id} value={game.id}>{game.title}</option>
             ))}
           </select>
+          <p className="panel-hint">
+            {isReadOnly
+              ? `Chat closed (${selectedGame.status}) · History is read-only`
+              : `Status: ${wsStatus}`}
+          </p>
           <div className="chat-messages" aria-live="polite">
-            {messages.length === 0 ? (
+            {loadingMessages ? (
+              <p className="panel-empty">Loading chat history...</p>
+            ) : messages.length === 0 ? (
               <p className="panel-empty">No messages yet. Start the conversation.</p>
             ) : messages.map((item) => (
               <article
                 className={`chat-message ${item.sender === currentUserId ? "mine" : ""}`}
                 key={item.id}
               >
-                <strong>{item.sender === currentUserId ? "You" : `Player ${item.sender}`}</strong>
+                <strong>
+                  {item.sender === currentUserId
+                    ? "You"
+                    : item.sender_username || `Player ${item.sender}`}
+                </strong>
                 <p>{item.message}</p>
                 <time>{formatDate(item.created_at)}</time>
               </article>
             ))}
           </div>
-          <form className="panel-form" onSubmit={sendMessage}>
-            <input
-              className="auth-input"
-              maxLength={2000}
-              placeholder="Write a message"
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-            />
-            <button type="submit" className="btn-primary" disabled={sending || !message.trim()}>
-              {sending ? "Sending..." : "Send"}
-            </button>
-          </form>
+          {!isReadOnly && (
+            <form className="panel-form" onSubmit={sendMessage}>
+              <input
+                className="auth-input"
+                maxLength={2000}
+                placeholder="Write a message"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+              />
+              <button type="submit" className="btn-primary" disabled={sending || !message.trim()}>
+                {sending ? "Sending..." : "Send"}
+              </button>
+            </form>
+          )}
         </>
       )}
       {error && <p className="panel-error" role="alert">{error}</p>}

@@ -17,6 +17,8 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 
+from games.views import NearbyGamesView
+
 urlpatterns = [
     path('admin/', admin.site.urls),
    path('api-auth/', include('rest_framework.urls')),
@@ -24,6 +26,7 @@ urlpatterns = [
     path('api/users/', include('users.urls')),
     path('api/profiles/', include('profiles.urls')),
     path('api/games/', include('games.urls')),
+    path('api/matches/nearby/', NearbyGamesView.as_view(), name='matches-nearby'),
     path('api/venues/', include('venues.urls')),
     path('api/sports/', include('sports.urls')),
     path('api/participation/', include('participation.urls')),

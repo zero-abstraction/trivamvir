@@ -1,7 +1,18 @@
 
-from django.db import models
+from django.db import connection, models
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
+
+
+def make_postgis_point_params(latitude, longitude):
+    """Return (longitude, latitude) in PostGIS/GeoJSON coordinate order.
+
+    Coordinate order:
+    - PostGIS ST_MakePoint and GeoJSON use (longitude, latitude).
+    - Leaflet uses [latitude, longitude].
+    Always convert explicitly at the boundary.
+    """
+    return (float(longitude), float(latitude))
 
 
 class Game(models.Model):
@@ -93,6 +104,31 @@ class Game(models.Model):
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def sync_postgis_location(self):
+        """Sync the PostGIS geography(Point, 4326) column with latitude/longitude."""
+        if not self.pk or connection.vendor != 'postgresql':
+            return
+        with connection.cursor() as cursor:
+            if self.latitude is not None and self.longitude is not None:
+                lng, lat = make_postgis_point_params(self.latitude, self.longitude)
+                cursor.execute(
+                    """
+                    UPDATE games_game
+                    SET location = ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
+                    WHERE id = %s
+                    """,
+                    [lng, lat, self.pk],
+                )
+            else:
+                cursor.execute(
+                    "UPDATE games_game SET location = NULL WHERE id = %s",
+                    [self.pk],
+                )
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        self.sync_postgis_location()
 
     def __str__(self):
         return f"{self.title} - {self.sport}"

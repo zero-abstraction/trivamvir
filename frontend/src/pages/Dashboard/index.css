@@ -793,3 +793,85 @@
   font-size: 12px;
   margin-top: 10px;
 }
+
+.location-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.location-picker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.location-picker-toolbar .auth-input {
+  flex: 1 1 220px;
+  margin-bottom: 0;
+}
+
+.location-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.location-suggestion-btn {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.location-suggestion-btn:hover,
+.location-suggestion-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.location-suggestion-banner,
+.location-map-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.location-map-frame {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.location-coords-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.floating-join-btn {
+  position: absolute;
+  left: 20px;
+  bottom: 84px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 76px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  z-index: 1100;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}

@@ -1,18 +1,36 @@
 from django.db.models import Q
 from rest_framework import generics
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
-
-from participation.models import GameParticipation
-from notifications.models import Notification
 
 from .models import GameChatMessage
 from .serializers import GameChatMessageSerializer
+from .services import (
+    can_post_to_game_chat,
+    create_game_chat_message,
+    is_game_chat_participant,
+)
+
+
+class GameChatPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = 'page_size'
+    max_page_size = 100
 
 
 class GameChatListCreateView(generics.ListCreateAPIView):
     serializer_class = GameChatMessageSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = GameChatPagination
+
+    def paginate_queryset(self, queryset):
+        if (
+            'page' not in self.request.query_params
+            and 'page_size' not in self.request.query_params
+        ):
+            return None
+        return super().paginate_queryset(queryset)
 
     def get_queryset(self):
         user = self.request.user
@@ -38,35 +56,17 @@ class GameChatListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         game = serializer.validated_data['game']
         user = self.request.user
-        is_confirmed_player = GameParticipation.objects.filter(
-            game=game,
-            player=user,
-            status='confirmed',
-        ).exists()
 
-        if game.host_id != user.id and not is_confirmed_player:
+        if not is_game_chat_participant(user, game):
             raise PermissionDenied(
                 'Only the game host and confirmed players can send messages.'
             )
-        if game.status == 'cancelled':
-            raise ValidationError('Chat is unavailable for cancelled games.')
-        serializer.save(sender=user)
-        recipient_ids = set(
-            GameParticipation.objects.filter(
-                game=game,
-                status='confirmed',
-            ).values_list('player_id', flat=True)
+        allowed, reason = can_post_to_game_chat(game)
+        if not allowed:
+            raise ValidationError(reason)
+
+        serializer.instance = create_game_chat_message(
+            game=game,
+            user=user,
+            message_text=serializer.validated_data['message'],
         )
-        recipient_ids.add(game.host_id)
-        notifications = [
-            Notification(
-                recipient_id=recipient_id,
-                title='New game chat message',
-                message=f'{user.username} sent a message in "{game.title}".',
-                notification_type='new_message',
-                related_game=game,
-            )
-            for recipient_id in recipient_ids
-            if recipient_id != user.id
-        ]
-        Notification.objects.bulk_create(notifications)

@@ -18,6 +18,9 @@ class GameChatMessage(models.Model):
 
     class Meta:
         ordering = ['created_at', 'id']
+        indexes = [
+            models.Index(fields=['game', 'created_at', 'id'], name='chat_game_created_idx'),
+        ]
 
     def __str__(self):
         return f'{self.sender} in {self.game}'
