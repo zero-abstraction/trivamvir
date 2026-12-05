@@ -36,10 +36,12 @@ class Venue(models.Model):
     # Facilities
     number_of_courts = models.PositiveIntegerField(default=1)
     sports_offered = models.JSONField(default=list)
+    amenities = models.TextField(blank=True)
 
     # Operating hours
     opening_time = models.TimeField()
     closing_time = models.TimeField()
+    opening_hours_text = models.CharField(max_length=150, blank=True)
 
     # Pricing
     price_per_hour = models.DecimalField(
@@ -61,3 +63,56 @@ class Venue(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class VenueCourt(models.Model):
+    venue = models.ForeignKey(
+        Venue,
+        on_delete=models.CASCADE,
+        related_name='courts',
+    )
+    name = models.CharField(max_length=80)
+    sport = models.CharField(max_length=50, default='Badminton')
+    surface = models.CharField(max_length=120, blank=True, default='Indoor, wooden floor')
+    price_per_hour = models.DecimalField(max_digits=8, decimal_places=2, default=400)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return f'{self.venue.name} - {self.name}'
+
+
+class VenueSlotBlock(models.Model):
+    venue = models.ForeignKey(
+        Venue,
+        on_delete=models.CASCADE,
+        related_name='slot_blocks',
+    )
+    court_label = models.CharField(max_length=80)
+    slot_label = models.CharField(max_length=40)
+    is_blocked = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('venue', 'court_label', 'slot_label')
+
+    def __str__(self):
+        return f'{self.venue.name} {self.court_label} {self.slot_label}'
+
+
+class VenuePortalConfig(models.Model):
+    venue = models.OneToOneField(
+        Venue,
+        on_delete=models.CASCADE,
+        related_name='portal_config',
+    )
+    pricing_tiers = models.JSONField(default=dict)
+    promotions = models.JSONField(default=dict)
+    featured_games = models.JSONField(default=dict)
+    settings = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Portal config for {self.venue.name}'

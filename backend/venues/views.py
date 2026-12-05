@@ -1,9 +1,26 @@
 
-from rest_framework import generics
-from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly, BasePermission
+from datetime import time
 
-from .models import Venue
-from .serializers import VenueSerializer
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, status
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly, BasePermission
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from bookings.models import Booking
+from bookings.serializers import BookingSerializer
+from games.models import Game
+from games.serializers import GameSerializer
+from notifications.models import Notification
+from notifications.serializers import NotificationSerializer
+
+from .models import Venue, VenueCourt, VenuePortalConfig, VenueSlotBlock
+from .serializers import (
+    VenueCourtSerializer,
+    VenuePortalConfigSerializer,
+    VenueSerializer,
+    VenueSlotBlockSerializer,
+)
 
 
 class IsOwnerOrReadOnly(BasePermission):
@@ -51,3 +68,143 @@ class VenueDetailView(generics.RetrieveUpdateDestroyAPIView):
             is_approved=True,
             is_listed=True
         ) | Venue.objects.filter(owner=self.request.user)
+
+
+def _get_or_create_owner_venue(user):
+    venue = Venue.objects.filter(owner=user).order_by('id').first()
+    if venue is None:
+        venue = Venue.objects.create(
+            owner=user,
+            name='Sector 21 Sports Arena',
+            address='Sector 21, Noida, Uttar Pradesh',
+            contact_number='+91 98100 00000',
+            number_of_courts=3,
+            sports_offered=['Badminton', 'Table tennis'],
+            amenities='Parking, changing rooms, drinking water, first aid',
+            opening_time=time(6, 0),
+            closing_time=time(23, 0),
+            opening_hours_text='6:00 AM to 11:00 PM, daily',
+            price_per_hour=400,
+        )
+        VenueCourt.objects.bulk_create([
+            VenueCourt(venue=venue, name='Court 1', sport='Badminton', surface='Indoor, wooden floor', price_per_hour=400),
+            VenueCourt(venue=venue, name='Court 2', sport='Badminton', surface='Indoor, wooden floor', price_per_hour=400),
+            VenueCourt(venue=venue, name='Court 3', sport='Badminton', surface='Indoor, synthetic floor', price_per_hour=400),
+        ])
+    config, _ = VenuePortalConfig.objects.get_or_create(
+        venue=venue,
+        defaults={
+            'pricing_tiers': {
+                'Weekday mornings': 300,
+                'Weekday evenings': 400,
+                'Weekends': 500,
+            },
+            'promotions': {
+                'First-time players, 20% off': True,
+                'Off-peak hours, 15% off': False,
+            },
+            'featured_games': {},
+            'settings': {
+                'Email me about new bookings': True,
+                'Auto-confirm bookings': False,
+                'Show my venue on TRIVAMVIR': True,
+            },
+        },
+    )
+    return venue, config
+
+
+class VenuePortalStateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        venue, config = _get_or_create_owner_venue(request.user)
+        courts = VenueCourt.objects.filter(venue=venue)
+        slot_blocks = VenueSlotBlock.objects.filter(venue=venue, is_blocked=True)
+        bookings = Booking.objects.filter(venue=venue).select_related('player').order_by('-created_at')[:30]
+        games = Game.objects.filter(venue_name__iexact=venue.name).order_by('date_time')[:20]
+        notifications = Notification.objects.filter(recipient=request.user)[:20]
+
+        return Response({
+            'venue': VenueSerializer(venue).data,
+            'courts': VenueCourtSerializer(courts, many=True).data,
+            'slot_blocks': VenueSlotBlockSerializer(slot_blocks, many=True).data,
+            'config': VenuePortalConfigSerializer(config).data,
+            'bookings': [
+                {
+                    **BookingSerializer(b).data,
+                    'player_name': b.player.username,
+                }
+                for b in bookings
+            ],
+            'games': GameSerializer(games, many=True, context={'request': request}).data,
+            'notifications': NotificationSerializer(notifications, many=True).data,
+        })
+
+    def patch(self, request):
+        venue, config = _get_or_create_owner_venue(request.user)
+        venue_fields = ['name', 'address', 'opening_hours_text', 'amenities', 'contact_number', 'is_listed', 'accepts_direct_bookings']
+        updated_venue_fields = []
+        for field in venue_fields:
+            if field in request.data:
+                setattr(venue, field, request.data[field])
+                updated_venue_fields.append(field)
+        if updated_venue_fields:
+            venue.save(update_fields=updated_venue_fields + ['updated_at'])
+
+        config_fields = ['pricing_tiers', 'promotions', 'featured_games', 'settings']
+        updated_config_fields = []
+        for field in config_fields:
+            if field in request.data and isinstance(request.data[field], dict):
+                setattr(config, field, request.data[field])
+                updated_config_fields.append(field)
+        if updated_config_fields:
+            config.save(update_fields=updated_config_fields + ['updated_at'])
+
+        return Response({
+            'venue': VenueSerializer(venue).data,
+            'config': VenuePortalConfigSerializer(config).data,
+        })
+
+
+class VenuePortalCourtsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        venue, _ = _get_or_create_owner_venue(request.user)
+        serializer = VenueCourtSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        court = serializer.save(venue=venue)
+        venue.number_of_courts = VenueCourt.objects.filter(venue=venue).count()
+        venue.save(update_fields=['number_of_courts', 'updated_at'])
+        return Response(VenueCourtSerializer(court).data, status=status.HTTP_201_CREATED)
+
+    def delete(self, request, court_id):
+        venue, _ = _get_or_create_owner_venue(request.user)
+        court = get_object_or_404(VenueCourt, pk=court_id, venue=venue)
+        court.delete()
+        venue.number_of_courts = max(1, VenueCourt.objects.filter(venue=venue).count())
+        venue.save(update_fields=['number_of_courts', 'updated_at'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class VenuePortalAvailabilityView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        venue, _ = _get_or_create_owner_venue(request.user)
+        court_label = str(request.data.get('court_label', '')).strip()
+        slot_label = str(request.data.get('slot_label', '')).strip()
+        is_blocked = bool(request.data.get('is_blocked', True))
+        if not court_label or not slot_label:
+            return Response(
+                {'detail': 'court_label and slot_label are required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        block, _ = VenueSlotBlock.objects.update_or_create(
+            venue=venue,
+            court_label=court_label,
+            slot_label=slot_label,
+            defaults={'is_blocked': is_blocked},
+        )
+        return Response(VenueSlotBlockSerializer(block).data)

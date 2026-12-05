@@ -9,17 +9,59 @@ function BackButton({ onBack }) {
   return <button className="btn-secondary panel-back" onClick={onBack}>Back to profile</button>;
 }
 
+function formatRelativeTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const diffMs = Date.now() - date.getTime();
+  const diffSec = Math.max(0, Math.floor(diffMs / 1000));
+  const diffMin = Math.floor(diffSec / 60);
+  const diffHr = Math.floor(diffMin / 60);
+
+  if (diffMin < 1) return "Just now";
+  if (diffMin < 60) return `${diffMin} min ago`;
+  if (diffHr < 24) return `${diffHr} hr ago`;
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = Math.round((startOfToday - startOfDate) / 86400000);
+
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 7) return `${diffDays} days ago`;
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 export function NotificationsPanel({ onBack }) {
   const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [markingAll, setMarkingAll] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
     api("/api/notifications/")
-      .then((data) => setNotifications(listFrom(data)))
-      .catch((requestError) => setError(requestError.message));
+      .then((data) => {
+        if (!cancelled) {
+          setNotifications(listFrom(data));
+          setError("");
+        }
+      })
+      .catch((requestError) => {
+        if (!cancelled) setError(requestError.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const markRead = async (item) => {
+    if (item.is_read) return;
     setError("");
     try {
       const updated = await api(`/api/notifications/${item.id}/read/`, { method: "PATCH" });
@@ -31,23 +73,74 @@ export function NotificationsPanel({ onBack }) {
     }
   };
 
+  const markAllRead = async () => {
+    const unread = notifications.filter((item) => !item.is_read);
+    if (!unread.length) return;
+    setMarkingAll(true);
+    setError("");
+    try {
+      const updatedList = await Promise.all(
+        unread.map((item) => api(`/api/notifications/${item.id}/read/`, { method: "PATCH" }))
+      );
+      const byId = new Map(updatedList.map((u) => [u.id, u]));
+      setNotifications((current) =>
+        current.map((item) => byId.get(item.id) || item)
+      );
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const hasUnread = notifications.some((item) => !item.is_read);
+
   return (
     <section className="dashboard-panel">
-      <BackButton onBack={onBack} />
-      <h2 className="section-title">Notifications</h2>
-      {notifications.length === 0 && !error && <p className="panel-empty">You have no notifications.</p>}
-      {notifications.map((item) => (
-        <article className="game-card" key={item.id}>
-          <div className="game-card-top">
-            <strong>{item.title}</strong>
-            <span className="level-badge">{item.is_read ? "Read" : "Unread"}</span>
-          </div>
-          <p className="panel-copy">{item.message}</p>
-          {!item.is_read && (
-            <button className="btn-secondary" onClick={() => markRead(item)}>Mark as read</button>
-          )}
-        </article>
-      ))}
+      <button type="button" className="btn-secondary panel-back" onClick={onBack}>Back</button>
+      <div className="notifications-header-row">
+        <h2 className="section-title" style={{ margin: 0 }}>Notifications</h2>
+        {hasUnread && (
+          <button
+            type="button"
+            className="notifications-mark-all"
+            disabled={markingAll}
+            onClick={markAllRead}
+          >
+            {markingAll ? "Marking..." : "Mark all read"}
+          </button>
+        )}
+      </div>
+      {loading && <p className="panel-empty">Loading notifications...</p>}
+      {!loading && notifications.length === 0 && !error && (
+        <p className="panel-empty">You have no notifications.</p>
+      )}
+      <div className="notifications-list">
+        {notifications.map((item) => {
+          const isHighlight = item.notification_type === "game_cancelled" || !item.is_read;
+          return (
+            <button
+              type="button"
+              key={item.id}
+              className={`notification-card ${item.is_read ? "read" : ""}`}
+              onClick={() => markRead(item)}
+            >
+              <div className="notification-card-top">
+                <strong
+                  className="notification-card-tag"
+                  style={{ color: isHighlight ? "#FF6500" : "#FFFFFF" }}
+                >
+                  {item.title}
+                </strong>
+                <span className="notification-card-time">
+                  {formatRelativeTime(item.created_at)}
+                </span>
+              </div>
+              <div className="notification-card-body">{item.message}</div>
+            </button>
+          );
+        })}
+      </div>
       {error && <p className="panel-error" role="alert">{error}</p>}
     </section>
   );

@@ -1,0 +1,495 @@
+.venue-portal-shell {
+  width: 100vw;
+  max-width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  box-sizing: border-box;
+  display: flex;
+  background: #000000;
+  color: #ffffff;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.venue-portal-sidebar {
+  width: 230px;
+  flex: none;
+  background: #0a0a0a;
+  border-right: 1px solid #292929;
+  padding: 24px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.venue-portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 20px;
+}
+
+.venue-portal-brand img {
+  width: 30px;
+  height: auto;
+}
+
+.venue-portal-brand-text {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+}
+
+.venue-portal-nav-btn {
+  text-align: left;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 0;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  background: transparent;
+  color: #a3a3a3;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.venue-portal-nav-btn:hover {
+  color: #ffffff;
+}
+
+.venue-portal-nav-btn.active {
+  background: #ff6500;
+  color: #000000;
+  font-weight: 600;
+}
+
+.venue-portal-back-btn {
+  margin-top: auto;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: #111111;
+  border: 1px solid #292929;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+
+.venue-portal-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.venue-portal-topbar {
+  height: 64px;
+  border-bottom: 1px solid #292929;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  flex: none;
+}
+
+.venue-portal-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.venue-portal-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background: #111111;
+  border: 1px solid #292929;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ff6500;
+  font-weight: 600;
+}
+
+.venue-portal-content {
+  flex: 1;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 28px;
+}
+
+.venue-portal-h {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+}
+
+.venue-portal-title {
+  font-size: 28px;
+}
+
+.venue-portal-muted {
+  color: #a3a3a3;
+  font-size: 13px;
+}
+
+.venue-portal-card {
+  background: #0a0a0a;
+  border: 1px solid #292929;
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.venue-portal-card-flush {
+  padding: 0;
+  overflow-x: auto;
+}
+
+.venue-portal-stats-grid {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.venue-portal-stat-val {
+  font-size: 28px;
+  color: #ff6500;
+  margin-top: 6px;
+}
+
+.venue-portal-two-col {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 14px;
+}
+
+.venue-portal-equal-col {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.venue-portal-facilities-grid {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.venue-portal-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.venue-portal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  border-bottom: 1px solid #1a1a1a;
+  padding-bottom: 10px;
+}
+
+.venue-portal-table-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1.2fr 1fr 0.8fr 0.9fr 1.4fr;
+  padding: 12px 16px;
+  border-bottom: 1px solid #1a1a1a;
+  align-items: center;
+  font-size: 14px;
+  min-width: 680px;
+}
+
+.venue-portal-table-head {
+  border-bottom: 1px solid #292929;
+}
+
+.venue-portal-pill-row {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.venue-portal-pill {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  background: #111111;
+  color: #ffffff;
+  border: 1px solid #292929;
+}
+
+.venue-portal-pill.active {
+  background: #ff6500;
+  color: #000000;
+  border-color: #ff6500;
+}
+
+.venue-portal-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: #ff6500;
+  color: #000000;
+  border: 0;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.venue-portal-btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.venue-portal-btn-sm.primary {
+  background: #ff6500;
+  color: #000000;
+  border: 0;
+}
+
+.venue-portal-btn-sm.secondary {
+  background: #111111;
+  color: #ffffff;
+  border: 1px solid #292929;
+}
+
+.venue-portal-avail-row {
+  display: grid;
+  grid-template-columns: 100px repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.venue-portal-slot {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.venue-portal-slot.open {
+  background: #111111;
+  color: #ffffff;
+  border: 1px solid #292929;
+}
+
+.venue-portal-slot.blocked {
+  background: #292929;
+  color: #a3a3a3;
+  border: 1px solid #292929;
+}
+
+.venue-portal-slot.booked {
+  background: #ff6500;
+  color: #000000;
+  border: 0;
+  cursor: default;
+}
+
+.venue-portal-label {
+  display: block;
+  margin-top: 14px;
+  color: #a3a3a3;
+  font-size: 13px;
+}
+
+.venue-portal-input {
+  width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  background: #111111;
+  border: 1px solid #292929;
+  border-radius: 12px;
+  padding: 0 14px;
+  color: #ffffff;
+  font-size: 14px;
+  font-family: inherit;
+  margin-top: 6px;
+}
+
+.venue-portal-input:focus {
+  outline: none;
+  border-color: #ff6500;
+}
+
+.venue-portal-toggle {
+  width: 48px;
+  height: 28px;
+  border-radius: 14px;
+  border: 0;
+  padding: 0;
+  position: relative;
+  cursor: pointer;
+  background: #292929;
+  flex: none;
+}
+
+.venue-portal-toggle.on {
+  background: #ff6500;
+}
+
+.venue-portal-toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: #ffffff;
+  transition: left 0.15s ease;
+}
+
+.venue-portal-toggle.on .venue-portal-toggle-knob {
+  left: 23px;
+}
+
+.venue-portal-stepper-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  background: #111111;
+  border: 1px solid #292929;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.venue-portal-map-placeholder {
+  margin-top: 8px;
+  height: 300px;
+  border-radius: 12px;
+  border: 1px solid #292929;
+  background-color: #0a0a0a;
+  background-image: linear-gradient(#161616 1px, transparent 1px),
+    linear-gradient(90deg, #161616 1px, transparent 1px);
+  background-size: 32px 32px;
+  position: relative;
+}
+
+.venue-portal-map-pin {
+  position: absolute;
+  left: 46%;
+  top: 44%;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: #ff6500;
+  border: 3px solid #000000;
+}
+
+.venue-portal-bars {
+  margin-top: 16px;
+  height: 240px;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.venue-portal-bar-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 6px;
+}
+
+.venue-portal-bar {
+  width: 100%;
+  border-radius: 8px 8px 0 0;
+  background: #ff6500;
+}
+
+.venue-portal-alert-btn {
+  text-align: left;
+  border-radius: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+  font-family: inherit;
+  border: 1px solid #292929;
+  background: #0a0a0a;
+  color: #ffffff;
+}
+
+.venue-portal-alert-btn.read {
+  border-color: #1a1a1a;
+  background: #000000;
+  color: #a3a3a3;
+}
+
+@media (max-width: 900px) {
+  .venue-portal-shell {
+    flex-direction: column;
+  }
+
+  .venue-portal-sidebar {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid #292929;
+    padding: 12px;
+  }
+
+  .venue-portal-stats-grid,
+  .venue-portal-two-col,
+  .venue-portal-equal-col,
+  .venue-portal-facilities-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.portal-row-flush {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #1a1a1a;
+  font-size: 14px;
+}
+
+.portal-textarea {
+  margin-top: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  background: #111111;
+  border: 1px solid #292929;
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: #ffffff;
+  font-size: 14px;
+  font-family: inherit;
+  resize: none;
+}
+
+.portal-textarea:focus {
+  outline: none;
+  border-color: #ff6500;
+}

@@ -1,6 +1,6 @@
 
 from rest_framework import serializers
-from .models import Venue
+from .models import Venue, VenueCourt, VenuePortalConfig, VenueSlotBlock
 
 
 class VenueSerializer(serializers.ModelSerializer):
@@ -19,8 +19,10 @@ class VenueSerializer(serializers.ModelSerializer):
             'longitude',
             'number_of_courts',
             'sports_offered',
+            'amenities',
             'opening_time',
             'closing_time',
+            'opening_hours_text',
             'price_per_hour',
             'is_listed',
             'accepts_direct_bookings',
@@ -52,3 +54,21 @@ class VenueSerializer(serializers.ModelSerializer):
                 )
 
         return data
+
+
+class VenueCourtSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = VenueCourt
+        fields = ['id', 'name', 'sport', 'surface', 'price_per_hour']
+
+
+class VenueSlotBlockSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = VenueSlotBlock
+        fields = ['id', 'court_label', 'slot_label', 'is_blocked']
+
+
+class VenuePortalConfigSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = VenuePortalConfig
+        fields = ['pricing_tiers', 'promotions', 'featured_games', 'settings']

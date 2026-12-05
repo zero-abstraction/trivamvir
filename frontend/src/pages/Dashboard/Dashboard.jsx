@@ -3,6 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { API_BASE, api, clearSession, getToken, profileNeedsOnboarding } from "../../api";
 
 const LocationPicker = lazy(() => import("../../components/LocationPicker"));
+const VenueOwnerPortal = lazy(() => import("../VenuePortal/VenueOwnerPortal"));
+const OrganizerPortal = lazy(() => import("../OrganizerPortal/OrganizerPortal"));
+const GamesMap = lazy(() => import("../../components/GamesMap"));
 import {
   ChatPanel,
   GameDetailsPanel,
@@ -68,7 +71,6 @@ const APP_SCREEN_GROUPS = [
       { key: "Premium", label: "Premium" },
       { key: "Help", label: "Help & support" },
       { key: "Report", label: "Report & block" },
-      { key: "ChatDetails", label: "Chat details" },
     ],
   },
   {
@@ -357,7 +359,6 @@ function Dashboard({ initialTab = "discover" }) {
         setActiveTab("mygames");
         return;
       case "Chat":
-      case "ChatDetails":
         setSelectedGameId(null);
         setActiveTab("chat");
         return;
@@ -434,6 +435,30 @@ function Dashboard({ initialTab = "discover" }) {
     }
   };
 
+  if (!selectedGame && activeTab === "venue-owner" && !loading) {
+    return (
+      <Suspense fallback={<p className="panel-empty">Loading venue owner portal...</p>}>
+        <VenueOwnerPortal
+          user={user}
+          onBack={() => setActiveTab("discover")}
+          onLogout={handleLogout}
+        />
+      </Suspense>
+    );
+  }
+
+  if (!selectedGame && activeTab === "organizer" && !loading) {
+    return (
+      <Suspense fallback={<p className="panel-empty">Loading organizer portal...</p>}>
+        <OrganizerPortal
+          user={user}
+          onBack={() => setActiveTab("discover")}
+          onLogout={handleLogout}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="app-viewport discover-screen">
       {/* Scrollable Main Area */}
@@ -476,7 +501,7 @@ function Dashboard({ initialTab = "discover" }) {
           <div className="header-actions">
             <button
               className="alert-pill"
-              onClick={() => setActiveTab("notifications")}
+              onClick={() => selectBottomTab("notifications")}
             >
               Alerts
             </button>
@@ -579,14 +604,16 @@ function Dashboard({ initialTab = "discover" }) {
             </div>
 
             {viewMode === "map" ? (
-              <div className="map-view-placeholder">
-                {filteredGames.slice(0, 3).map((game, index) => (
-                  <div key={game.id} className={`map-pin pin-${index + 1}`}>
-                    {game.sport} · {game.venue_name}
-                  </div>
-                ))}
-                {filteredGames.length === 0 && <p className="map-note">No games match this filter.</p>}
-              </div>
+              <Suspense fallback={<div className="games-map-loading">Loading map...</div>}>
+                <GamesMap
+                  games={filteredGames}
+                  city={city}
+                  currentUserId={user?.id ?? null}
+                  joiningGameId={joiningGameId}
+                  onSelectGame={(gameId) => setSelectedGameId(gameId)}
+                  onJoinGame={handleJoinGame}
+                />
+              </Suspense>
             ) : (
               <div className="games-list">
                 {filteredGames.length === 0 ? (

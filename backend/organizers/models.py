@@ -40,3 +40,43 @@ class OrganizerProfile(models.Model):
 
     def __str__(self):
         return self.organization_name
+
+
+class OrganizerPortalState(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='organizer_portal_state',
+    )
+    paid_players = models.JSONField(default=dict)
+    attendance = models.JSONField(default=dict)
+    settings = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Organizer portal state for {self.user}'
+
+
+class OrganizerAnnouncement(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='organizer_announcements',
+    )
+    game = models.ForeignKey(
+        'games.Game',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='organizer_announcements',
+    )
+    audience = models.CharField(max_length=40, default='All players')
+    message = models.TextField()
+    recipient_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.user} -> {self.audience}'
