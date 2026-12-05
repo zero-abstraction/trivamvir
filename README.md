@@ -23,3 +23,7 @@ include secrets in the project archive.
 The active router starts at `/` with the Splash screen, followed by the
 Welcome and Login routes. `HomeScreen` is a legacy screen and is intentionally
 not registered in the router; the current signed-in destination is Dashboard.
+
+## Changes to be made
+
+- Implementation of Redis functionality for the chats for handling multiple requests.
