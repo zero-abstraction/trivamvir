@@ -24,8 +24,24 @@ class OrganizerPortalApiTests(TestCase):
         self.client.force_authenticate(self.organizer)
 
     def test_organizer_portal_state_game_create_promote_and_message(self):
-        state_res = self.client.get('/api/organizers/portal/state/')
-        self.assertEqual(state_res.status_code, 200)
+        unreg_res = self.client.get('/api/organizers/portal/state/')
+        self.assertEqual(unreg_res.status_code, 200)
+        self.assertFalse(unreg_res.data['registered'])
+
+        blocked_game = self.client.post(
+            '/api/organizers/portal/games/',
+            {'title': 'Should Fail', 'sport': 'badminton', 'max_players': 8},
+            format='json',
+        )
+        self.assertEqual(blocked_game.status_code, 403)
+
+        reg_res = self.client.post(
+            '/api/organizers/portal/state/',
+            {'organization_name': 'Noida Weekend Club', 'description': 'Weekly games'},
+            format='json',
+        )
+        self.assertEqual(reg_res.status_code, 201)
+        self.assertTrue(reg_res.data['registered'])
 
         game_res = self.client.post(
             '/api/organizers/portal/games/',

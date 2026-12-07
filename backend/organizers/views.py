@@ -44,15 +44,10 @@ class MyOrganizerProfileView(generics.RetrieveUpdateAPIView):
         )
 
 
-def _get_or_create_organizer_portal(user):
-    profile, _ = OrganizerProfile.objects.get_or_create(
-        user=user,
-        defaults={
-            'organization_name': f'{user.username} Sports Club',
-            'description': 'Community sports games and weekly meetups.',
-            'contact_email': user.email,
-        },
-    )
+def _get_organizer_portal(user):
+    profile = OrganizerProfile.objects.filter(user=user).first()
+    if profile is None:
+        return None, None
     state, _ = OrganizerPortalState.objects.get_or_create(
         user=user,
         defaults={
@@ -72,7 +67,20 @@ class OrganizerPortalStateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        profile, state = _get_or_create_organizer_portal(request.user)
+        profile, state = _get_organizer_portal(request.user)
+        notifications = Notification.objects.filter(recipient=request.user)[:20]
+        if profile is None:
+            return Response({
+                'registered': False,
+                'organizer': None,
+                'hosted_games': [],
+                'past_games': [],
+                'participants_by_game': {},
+                'portal_state': None,
+                'announcements': [],
+                'notifications': NotificationSerializer(notifications, many=True).data,
+            })
+
         now = timezone.now()
         hosted_games = Game.objects.filter(host=request.user).order_by('date_time')
         upcoming_games = hosted_games.filter(date_time__gte=now)
@@ -92,9 +100,9 @@ class OrganizerPortalStateView(APIView):
             })
 
         announcements = OrganizerAnnouncement.objects.filter(user=request.user)[:15]
-        notifications = Notification.objects.filter(recipient=request.user)[:20]
 
         return Response({
+            'registered': True,
             'organizer': OrganizerProfileSerializer(profile).data,
             'hosted_games': GameSerializer(upcoming_games, many=True, context={'request': request}).data,
             'past_games': GameSerializer(past_games, many=True, context={'request': request}).data,
@@ -104,8 +112,42 @@ class OrganizerPortalStateView(APIView):
             'notifications': NotificationSerializer(notifications, many=True).data,
         })
 
+    def post(self, request):
+        if OrganizerProfile.objects.filter(user=request.user).exists():
+            return Response(
+                {'detail': 'Organizer profile already exists.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        org_name = str(request.data.get('organization_name', '')).strip()
+        if not org_name:
+            return Response(
+                {'organization_name': 'Organization name is required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        profile = OrganizerProfile.objects.create(
+            user=request.user,
+            organization_name=org_name,
+            description=str(request.data.get('description', '')).strip(),
+            contact_email=request.data.get('contact_email', request.user.email),
+            contact_number=request.data.get('contact_number', ''),
+        )
+        _, state = _get_organizer_portal(request.user)
+        return Response(
+            {
+                'registered': True,
+                'organizer': OrganizerProfileSerializer(profile).data,
+                'portal_state': OrganizerPortalStateSerializer(state).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
     def patch(self, request):
-        profile, state = _get_or_create_organizer_portal(request.user)
+        profile, state = _get_organizer_portal(request.user)
+        if profile is None:
+            return Response(
+                {'detail': 'Register as an organizer first.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         profile_updated = []
         for field in ['organization_name', 'description', 'contact_email', 'contact_number', 'website']:
             if field in request.data:
@@ -132,7 +174,12 @@ class OrganizerPortalGameCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        _get_or_create_organizer_portal(request.user)
+        profile, _ = _get_organizer_portal(request.user)
+        if profile is None:
+            return Response(
+                {'detail': 'Register as an organizer first.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         payload = request.data.copy()
         if not payload.get('date_time'):
             payload['date_time'] = (timezone.now() + timedelta(days=2)).isoformat()

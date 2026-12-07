@@ -9,11 +9,16 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
 
+from participation.models import GameParticipation
+from profiles.models import Profile
+
 from .models import Game, make_postgis_point_params
 from .serializers import GameSerializer
 
 MAX_NEARBY_RADIUS_KM = 50.0
 DEFAULT_NEARBY_RADIUS_KM = 5.0
+RECOMMENDATION_RADIUS_KM = 7.0
+FEMALES_ONLY_RADIUS_KM = 10.0
 
 
 class GameListCreateView(generics.ListCreateAPIView):
@@ -197,3 +202,88 @@ class NearbyGamesView(generics.ListAPIView):
             + cos(radians(lat1)) * cos(radians(lat2)) * sin(d_lng / 2) ** 2
         )
         return 2 * earth_radius_km * atan2(sqrt(a), sqrt(1 - a))
+
+
+class RecommendedGamesView(NearbyGamesView):
+    """Recommend open upcoming games within a 7 km radius, majorly boosting all-girls teams for female players."""
+
+    def _is_all_girls_game(self, game):
+        if game.females_only:
+            return True
+        host_gender = getattr(getattr(game.host, 'profile', None), 'gender', None)
+        if host_gender != 'female':
+            return False
+        confirmed_genders = list(
+            GameParticipation.objects.filter(
+                game=game,
+                status='confirmed',
+            ).values_list('player__profile__gender', flat=True)
+        )
+        return all(g == 'female' for g in confirmed_genders)
+
+    def get_queryset(self):
+        params = self.request.query_params
+        try:
+            lat = float(params.get('lat', ''))
+            lng = float(params.get('lng', ''))
+        except (TypeError, ValueError) as exc:
+            raise ValidationError({'detail': 'Valid numeric lat and lng query parameters are required.'}) from exc
+
+        if not (-90.0 <= lat <= 90.0):
+            raise ValidationError({'lat': 'Latitude must be between -90 and 90.'})
+        if not (-180.0 <= lng <= 180.0):
+            raise ValidationError({'lng': 'Longitude must be between -180 and 180.'})
+
+        sport = params.get('sport', '').strip()
+        if sport and sport not in dict(Game.SPORT_CHOICES):
+            raise ValidationError({'sport': 'Invalid sport filter.'})
+
+        females_only_filter = params.get('females_only', '').lower() in ('1', 'true', 'yes')
+        effective_radius_km = (
+            FEMALES_ONLY_RADIUS_KM if females_only_filter else RECOMMENDATION_RADIUS_KM
+        )
+
+        if connection.vendor == 'postgresql':
+            candidates = self._get_postgis_queryset(
+                lat, lng, effective_radius_km, sport, None, None
+            )
+        else:
+            candidates = self._get_fallback_queryset(
+                lat, lng, effective_radius_km, sport, None, None
+            )
+
+        user_profile = None
+        if self.request.user.is_authenticated:
+            user_profile = Profile.objects.filter(user=self.request.user).prefetch_related('preferred_sports').first()
+
+        user_is_female = getattr(user_profile, 'gender', None) == 'female'
+        preferred_sport_names = set()
+        if user_profile is not None:
+            preferred_sport_names = {
+                s.name.strip().lower() for s in user_profile.preferred_sports.all()
+            }
+        user_skill = getattr(user_profile, 'skill_level', '')
+
+        scored = []
+        for game in candidates:
+            if females_only_filter and not game.females_only:
+                continue
+            if not females_only_filter and game.females_only and not user_is_female:
+                continue
+
+            distance_km = float(getattr(game, 'distance_km', RECOMMENDATION_RADIUS_KM))
+            score = max(0.0, RECOMMENDATION_RADIUS_KM - distance_km)
+
+            if game.sport.lower() in preferred_sport_names:
+                score += 5.0
+            if user_skill and game.skill_level in (user_skill, 'any'):
+                score += 2.0
+
+            is_all_girls = self._is_all_girls_game(game)
+            if user_is_female and is_all_girls:
+                score += 50.0
+
+            scored.append((score, distance_km, game.date_time, game))
+
+        scored.sort(key=lambda item: (-item[0], item[1], item[2]))
+        return [item[3] for item in scored]

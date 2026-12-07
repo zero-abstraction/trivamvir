@@ -43,6 +43,7 @@ class GameSerializer(serializers.ModelSerializer):
             'date_time',
             'max_players',
             'skill_level',
+            'females_only',
             'status',
             'confirmed_players',
             'is_joined',

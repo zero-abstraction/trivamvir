@@ -37,6 +37,18 @@ class Profile(models.Model):
         blank=True
     )
 
+    gender = models.CharField(
+        max_length=20,
+        choices=[
+            ('female', 'Female'),
+            ('male', 'Male'),
+            ('other', 'Other'),
+            ('prefer_not_to_say', 'Prefer not to say'),
+        ],
+        default='prefer_not_to_say',
+        blank=True,
+    )
+
     is_profile_public = models.BooleanField(default=True)
 
     created_at = models.DateTimeField(auto_now_add=True)

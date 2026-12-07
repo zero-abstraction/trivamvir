@@ -150,3 +150,111 @@ class PostGISNearbyEndpointTests(TestCase):
             {'lat': 28.6139, 'lng': 77.2090, 'radius_km': -2},
         )
         self.assertEqual(bad_resp.status_code, 400)
+
+
+class GameRecommendationTests(TestCase):
+    def setUp(self):
+        from profiles.models import Profile
+
+        self.female_user = User.objects.create_user(
+            email='girl@example.com',
+            username='girl_player',
+            password='test-password',
+        )
+        Profile.objects.create(user=self.female_user, gender='female')
+
+        self.male_user = User.objects.create_user(
+            email='boy@example.com',
+            username='boy_player',
+            password='test-password',
+        )
+        Profile.objects.create(user=self.male_user, gender='male')
+
+        future = timezone.now() + timezone.timedelta(days=1)
+
+        # ~1.0 km away, mixed/open
+        self.near_mixed = Game.objects.create(
+            host=self.male_user,
+            title='Mixed Badminton',
+            sport='badminton',
+            venue_name='Near Court',
+            address='Central Delhi',
+            latitude=28.6200,
+            longitude=77.2150,
+            date_time=future,
+            max_players=4,
+            females_only=False,
+        )
+        # ~3.5 km away (further than near_mixed, but females_only -> should rank #1 for female_user!)
+        self.near_girls = Game.objects.create(
+            host=self.female_user,
+            title='Girls Badminton Squad',
+            sport='badminton',
+            venue_name='Girls Court',
+            address='South Delhi',
+            latitude=28.5850,
+            longitude=77.2200,
+            date_time=future,
+            max_players=4,
+            females_only=True,
+        )
+        # ~19.8 km away (> 7 km -> must be excluded from recommendations)
+        self.far_girls = Game.objects.create(
+            host=self.female_user,
+            title='Far Noida Girls Match',
+            sport='badminton',
+            venue_name='Noida Stadium',
+            address='Noida',
+            latitude=28.5355,
+            longitude=77.3910,
+            date_time=future,
+            max_players=4,
+            females_only=True,
+        )
+
+    def test_7km_radius_and_major_all_girls_boost_for_females(self):
+        client = APIClient()
+        client.force_authenticate(self.female_user)
+        resp = client.get('/api/games/recommended/', {'lat': 28.6139, 'lng': 77.2090})
+        self.assertEqual(resp.status_code, 200)
+        titles = [item['title'] for item in resp.data['results']]
+        # Girls game (3.5km) ranks above Mixed game (1.0km), while Far game (19.8km) is excluded
+        self.assertEqual(titles, ['Girls Badminton Squad', 'Mixed Badminton'])
+
+    def test_non_female_user_does_not_get_females_only_in_general_recommendations(self):
+        client = APIClient()
+        client.force_authenticate(self.male_user)
+        resp = client.get('/api/games/recommended/', {'lat': 28.6139, 'lng': 77.2090})
+        self.assertEqual(resp.status_code, 200)
+        titles = [item['title'] for item in resp.data['results']]
+        self.assertEqual(titles, ['Mixed Badminton'])
+
+    def test_females_only_recommendation_uses_10km_radius(self):
+        future = timezone.now() + timezone.timedelta(days=1)
+        # ~8.6 km from (28.6139, 77.2090) -> excluded from 7km general, included in 10km females_only!
+        Game.objects.create(
+            host=self.female_user,
+            title='8.6km Girls Match',
+            sport='badminton',
+            venue_name='Dwarka Court',
+            address='Dwarka, Delhi',
+            latitude=28.5921,
+            longitude=77.1240,
+            date_time=future,
+            max_players=4,
+            females_only=True,
+        )
+        client = APIClient()
+        client.force_authenticate(self.female_user)
+
+        rec_7km = client.get('/api/games/recommended/', {'lat': 28.6139, 'lng': 77.2090})
+        self.assertNotIn('8.6km Girls Match', [g['title'] for g in rec_7km.data['results']])
+
+        rec_10km_females = client.get(
+            '/api/games/recommended/',
+            {'lat': 28.6139, 'lng': 77.2090, 'females_only': 'true'},
+        )
+        titles_10km = [g['title'] for g in rec_10km_females.data['results']]
+        self.assertIn('8.6km Girls Match', titles_10km)
+        self.assertIn('Girls Badminton Squad', titles_10km)
+        self.assertNotIn('Far Noida Girls Match', titles_10km)

@@ -82,6 +82,8 @@ export default function OrganizerPortal({ user, onBack, onLogout }) {
   const [msg, setMsg] = useState("");
   const [sent, setSent] = useState(false);
   const [dbGames, setDbGames] = useState([]);
+  const [registered, setRegistered] = useState(true);
+  const [regForm, setRegForm] = useState({ organization_name: "", description: "" });
   const [dbPastGames, setDbPastGames] = useState([]);
   const [dbParticipantsByGame, setDbParticipantsByGame] = useState({});
   const [dbNotifications, setDbNotifications] = useState([]);
@@ -103,6 +105,7 @@ export default function OrganizerPortal({ user, onBack, onLogout }) {
     api("/api/organizers/portal/state/")
       .then((data) => {
         if (cancelled) return;
+        setRegistered(data.registered !== false);
         if (data.organizer) {
           setClubName(data.organizer.organization_name || "Noida Weekend Badminton Club");
           setClubBio(data.organizer.description || "");
@@ -230,6 +233,51 @@ export default function OrganizerPortal({ user, onBack, onLogout }) {
         </header>
 
         <main className="venue-portal-content">
+          {!registered ? (
+            <div className="venue-portal-card" style={{ maxWidth: 520 }}>
+              <h1 className="venue-portal-h venue-portal-title">Register as organizer</h1>
+              <p className="venue-portal-muted" style={{ marginTop: 6 }}>
+                Create an organizer profile to host games and manage participants.
+              </p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setPortalError("");
+                  try {
+                    const created = await api("/api/organizers/portal/state/", {
+                      method: "POST",
+                      body: regForm,
+                    });
+                    setRegistered(true);
+                    if (created.organizer) {
+                      setClubName(created.organizer.organization_name);
+                      setClubBio(created.organizer.description || "");
+                    }
+                  } catch (err) {
+                    setPortalError(err.message);
+                  }
+                }}
+              >
+                <label className="venue-portal-label">Club or organization name</label>
+                <input
+                  className="venue-portal-input"
+                  required
+                  value={regForm.organization_name}
+                  onChange={(e) => setRegForm((f) => ({ ...f, organization_name: e.target.value }))}
+                />
+                <label className="venue-portal-label">Description</label>
+                <input
+                  className="venue-portal-input"
+                  value={regForm.description}
+                  onChange={(e) => setRegForm((f) => ({ ...f, description: e.target.value }))}
+                />
+                <button type="submit" className="venue-portal-btn" style={{ marginTop: 18 }}>
+                  Register organizer
+                </button>
+              </form>
+            </div>
+          ) : (
+            <>
           <h1 className="venue-portal-h venue-portal-title">{activeTitle}</h1>
 
           {view === "overview" && (
@@ -952,6 +1000,8 @@ export default function OrganizerPortal({ user, onBack, onLogout }) {
             <p className="panel-error" role="alert" style={{ marginTop: 14 }}>
               {portalError}
             </p>
+          )}
+            </>
           )}
         </main>
       </div>

@@ -66,6 +66,8 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
     "0-0": "blocked",
   });
   const [addedFacility, setAddedFacility] = useState(false);
+  const [registered, setRegistered] = useState(true);
+  const [regForm, setRegForm] = useState({ name: "", address: "", contact_number: "" });
   const [dbCourts, setDbCourts] = useState([]);
   const [dbBookings, setDbBookings] = useState([]);
   const [dbNotifications, setDbNotifications] = useState([]);
@@ -95,6 +97,7 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
     api("/api/venues/portal/state/")
       .then((data) => {
         if (cancelled) return;
+        setRegistered(data.registered !== false);
         if (data.venue) {
           setVenueProfile({
             name: data.venue.name || "Sector 21 Sports Arena",
@@ -238,6 +241,63 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
         </header>
 
         <main className="venue-portal-content">
+          {!registered ? (
+            <div className="venue-portal-card" style={{ maxWidth: 520 }}>
+              <h1 className="venue-portal-h venue-portal-title">Register your venue</h1>
+              <p className="venue-portal-muted" style={{ marginTop: 6 }}>
+                Register a venue to manage courts, bookings, and pricing.
+              </p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setPortalError("");
+                  try {
+                    const created = await api("/api/venues/portal/state/", {
+                      method: "POST",
+                      body: regForm,
+                    });
+                    setRegistered(true);
+                    if (created.venue) {
+                      setVenueProfile((p) => ({
+                        ...p,
+                        name: created.venue.name,
+                        address: created.venue.address,
+                      }));
+                    }
+                    if (Array.isArray(created.courts)) setDbCourts(created.courts);
+                  } catch (err) {
+                    setPortalError(err.message);
+                  }
+                }}
+              >
+                <label className="venue-portal-label">Venue name</label>
+                <input
+                  className="venue-portal-input"
+                  required
+                  value={regForm.name}
+                  onChange={(e) => setRegForm((f) => ({ ...f, name: e.target.value }))}
+                />
+                <label className="venue-portal-label">Address</label>
+                <input
+                  className="venue-portal-input"
+                  required
+                  value={regForm.address}
+                  onChange={(e) => setRegForm((f) => ({ ...f, address: e.target.value }))}
+                />
+                <label className="venue-portal-label">Contact phone</label>
+                <input
+                  className="venue-portal-input"
+                  required
+                  value={regForm.contact_number}
+                  onChange={(e) => setRegForm((f) => ({ ...f, contact_number: e.target.value }))}
+                />
+                <button type="submit" className="venue-portal-btn" style={{ marginTop: 18 }}>
+                  Register venue
+                </button>
+              </form>
+            </div>
+          ) : (
+            <>
           <h1 className="venue-portal-h venue-portal-title">{activeTitle}</h1>
 
           {view === "overview" && (
@@ -938,6 +998,8 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
             <p className="panel-error" role="alert" style={{ marginTop: 14 }}>
               {portalError}
             </p>
+          )}
+            </>
           )}
         </main>
       </div>

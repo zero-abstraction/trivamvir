@@ -16,10 +16,30 @@ class VenuePortalApiTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.owner)
 
-    def test_portal_state_initializes_and_persists_changes(self):
-        res = self.client.get('/api/venues/portal/state/')
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(len(res.data['courts']), 3)
+    def test_portal_state_requires_explicit_registration_and_persists_changes(self):
+        unreg_res = self.client.get('/api/venues/portal/state/')
+        self.assertEqual(unreg_res.status_code, 200)
+        self.assertFalse(unreg_res.data['registered'])
+
+        blocked_patch = self.client.patch(
+            '/api/venues/portal/state/',
+            {'name': 'Should Fail'},
+            format='json',
+        )
+        self.assertEqual(blocked_patch.status_code, 403)
+
+        reg_res = self.client.post(
+            '/api/venues/portal/state/',
+            {
+                'name': 'Sector 21 Sports Arena',
+                'address': 'Sector 21, Noida',
+                'contact_number': '+91 98100 00000',
+            },
+            format='json',
+        )
+        self.assertEqual(reg_res.status_code, 201)
+        self.assertTrue(reg_res.data['registered'])
+        self.assertEqual(len(reg_res.data['courts']), 3)
 
         patch_res = self.client.patch(
             '/api/venues/portal/state/',

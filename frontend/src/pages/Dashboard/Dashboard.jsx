@@ -112,6 +112,7 @@ const createInitialNewGame = () => {
     time,
     max_players: 4,
     skill_level: "any",
+    females_only: false,
   };
 };
 
@@ -120,6 +121,9 @@ function Dashboard({ initialTab = "discover" }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [games, setGames] = useState([]);
+  const [recommendedGames, setRecommendedGames] = useState([]);
+  const [femalesOnlyGames, setFemalesOnlyGames] = useState([]);
+  const [userCoords, setUserCoords] = useState({ lat: 28.6139, lng: 77.209 });
   const [venues, setVenues] = useState([]);
   const [participations, setParticipations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -131,6 +135,7 @@ function Dashboard({ initialTab = "discover" }) {
   const [selectedGameId, setSelectedGameId] = useState(null);
   const [chatGameId, setChatGameId] = useState("");
   const [selectedSport, setSelectedSport] = useState("All");
+  const [genderFilter, setGenderFilter] = useState("all");
   const [viewMode, setViewMode] = useState("list");
   const [searchQuery, setSearchQuery] = useState("");
   const [city, setCity] = useState("Delhi");
@@ -191,6 +196,46 @@ function Dashboard({ initialTab = "discover" }) {
     clearSession();
     navigate("/login", { replace: true });
   };
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        });
+      },
+      () => {
+        // Keep default coordinates when geolocation is denied/unavailable
+      },
+      { timeout: 5000 }
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!getToken()) return;
+    let cancelled = false;
+    Promise.all([
+      api(`/api/games/recommended/?lat=${userCoords.lat}&lng=${userCoords.lng}`),
+      api(`/api/games/recommended/?lat=${userCoords.lat}&lng=${userCoords.lng}&females_only=true`),
+    ])
+      .then(([recData, femalesData]) => {
+        if (!cancelled) {
+          setRecommendedGames(listFrom(recData));
+          setFemalesOnlyGames(listFrom(femalesData));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRecommendedGames([]);
+          setFemalesOnlyGames([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userCoords, games]);
 
   const refreshLists = async () => {
     const [gamesData, participationData, venuesData] = await Promise.all([
@@ -288,6 +333,7 @@ function Dashboard({ initialTab = "discover" }) {
           date_time: localDateTime.toISOString(),
           max_players: Number(newGame.max_players),
           skill_level: newGame.skill_level,
+          females_only: Boolean(newGame.females_only),
         },
       });
       setGames((current) => [created, ...current]);
@@ -301,7 +347,8 @@ function Dashboard({ initialTab = "discover" }) {
 
   const sportsList = ["All", "Badminton", "Football", "Cricket", "Tennis"];
 
-  const filteredGames = games.filter((game) => {
+  const sourceGames = genderFilter === "females_only" ? femalesOnlyGames : games;
+  const filteredGames = sourceGames.filter((game) => {
     const matchesSport = selectedSport === "All" || game.sport === selectedSport.toLowerCase();
     const matchesSearch =
       !searchQuery ||
@@ -573,6 +620,32 @@ function Dashboard({ initialTab = "discover" }) {
               ))}
             </div>
 
+            <div className="section-title">Recommended within 7 km</div>
+            <div className="soon-scroller">
+              {recommendedGames.map((game) => (
+                <div
+                  key={`rec-${game.id}`}
+                  className="soon-card"
+                  style={{ cursor: "pointer" }}
+                  onClick={() => setSelectedGameId(game.id)}
+                >
+                  <span className="soon-badge">
+                    {game.distance_km !== null && game.distance_km !== undefined
+                      ? `${Number(game.distance_km).toFixed(1)} km`
+                      : formatGameTime(game.date_time)}
+                  </span>
+                  <div className="soon-title">{game.title}</div>
+                  <div className="soon-venue">
+                    {game.venue_name}
+                    {game.females_only ? " · Females only" : ""}
+                  </div>
+                </div>
+              ))}
+              {recommendedGames.length === 0 && (
+                <p className="panel-empty">No games within 7 km yet.</p>
+              )}
+            </div>
+
             <div className="section-title">Starting soon</div>
             <div className="soon-scroller">
               {games.slice(0, 2).map((game) => (
@@ -586,20 +659,40 @@ function Dashboard({ initialTab = "discover" }) {
             </div>
 
             <div className="games-head">
-              <div className="section-title">Games near you</div>
-              <div className="view-toggle">
-                <button
-                  className={`toggle-btn ${viewMode === "list" ? "active" : ""}`}
-                  onClick={() => setViewMode("list")}
-                >
-                  List
-                </button>
-                <button
-                  className={`toggle-btn ${viewMode === "map" ? "active" : ""}`}
-                  onClick={() => setViewMode("map")}
-                >
-                  Map
-                </button>
+              <div className="section-title">All games</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <div className="view-toggle" role="group" aria-label="Game audience filter">
+                  <button
+                    type="button"
+                    className={`toggle-btn ${genderFilter === "all" ? "active" : ""}`}
+                    onClick={() => setGenderFilter("all")}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    className={`toggle-btn ${genderFilter === "females_only" ? "active" : ""}`}
+                    onClick={() => setGenderFilter("females_only")}
+                  >
+                    Females only
+                  </button>
+                </div>
+                <div className="view-toggle">
+                  <button
+                    type="button"
+                    className={`toggle-btn ${viewMode === "list" ? "active" : ""}`}
+                    onClick={() => setViewMode("list")}
+                  >
+                    List
+                  </button>
+                  <button
+                    type="button"
+                    className={`toggle-btn ${viewMode === "map" ? "active" : ""}`}
+                    onClick={() => setViewMode("map")}
+                  >
+                    Map
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -622,7 +715,14 @@ function Dashboard({ initialTab = "discover" }) {
                   <div key={game.id} className="game-card">
                     <div className="game-card-top">
                       <span className="sport-tag">{game.sport}</span>
-                      <span className="rating-tag">{game.status}</span>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        {game.females_only && (
+                          <span className="level-badge" style={{ color: "#FF6500", borderColor: "#FF6500" }}>
+                            Females only
+                          </span>
+                        )}
+                        <span className="rating-tag">{game.status}</span>
+                      </div>
                     </div>
 
                     <h3 className="game-card-title">{game.title}</h3>
@@ -1050,6 +1150,22 @@ function Dashboard({ initialTab = "discover" }) {
                   <option key={level} value={level}>{level}</option>
                 ))}
               </select>
+
+              <label>Matchmaking preference</label>
+              <button
+                type="button"
+                className={`filter-chip ${newGame.females_only ? "active" : ""}`}
+                aria-pressed={newGame.females_only}
+                style={{ alignSelf: "flex-start", marginBottom: 12 }}
+                onClick={() =>
+                  setNewGame((current) => ({
+                    ...current,
+                    females_only: !current.females_only,
+                  }))
+                }
+              >
+                {newGame.females_only ? "✓ Females only" : "Females only"}
+              </button>
 
               {createError && <p className="panel-error" role="alert">{createError}</p>}
 

@@ -18,6 +18,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             'city',
             'preferred_sports',
             'skill_level',
+            'gender',
             'is_profile_public',
             'created_at',
             'updated_at',

@@ -95,6 +95,8 @@ class Game(models.Model):
         default='any'
     )
 
+    females_only = models.BooleanField(default=False)
+
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,

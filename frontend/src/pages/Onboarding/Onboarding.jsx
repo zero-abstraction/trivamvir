@@ -11,6 +11,7 @@ function Onboarding() {
     full_name: "",
     city: "",
     skill_level: "intermediate",
+    gender: "prefer_not_to_say",
     bio: "",
     preferred_sports: [],
   });
@@ -34,6 +35,7 @@ function Onboarding() {
           full_name: profile?.full_name || "",
           city: profile?.city || "",
           skill_level: profile?.skill_level || "intermediate",
+          gender: profile?.gender || "prefer_not_to_say",
           bio: profile?.bio || "",
           preferred_sports:
             Array.isArray(profile?.preferred_sports) && profile.preferred_sports.length
@@ -143,6 +145,25 @@ function Onboarding() {
               onClick={() => setForm({ ...form, skill_level: level })}
             >
               {level.charAt(0).toUpperCase() + level.slice(1)}
+            </button>
+          ))}
+        </div>
+
+        <label className="onboard-label">Gender</label>
+        <div className="skill-selector">
+          {[
+            ["female", "Female"],
+            ["male", "Male"],
+            ["other", "Other"],
+            ["prefer_not_to_say", "Prefer not to say"],
+          ].map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              className={`skill-pill ${form.gender === val ? "active" : ""}`}
+              onClick={() => setForm({ ...form, gender: val })}
+            >
+              {label}
             </button>
           ))}
         </div>
