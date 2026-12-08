@@ -55,7 +55,9 @@ export function MyGamesPanel({ hostedGames = [], participations, onLeave, onSele
             <article className="game-card" key={participation.id}>
               <div className="game-card-top">
                 <span className="sport-tag">{game.sport}</span>
-                <span className="level-badge">{participation.status}</span>
+                <span className="level-badge">
+                  {participation.status === "pending" ? "Pending approval" : participation.status}
+                </span>
               </div>
               <h3 className="game-card-title">{game.title}</h3>
               <div className="game-card-details">
@@ -69,13 +71,13 @@ export function MyGamesPanel({ hostedGames = [], participations, onLeave, onSele
               >
                 Game details
               </button>
-              {participation.status !== "cancelled" && (
+              {participation.status !== "cancelled" && participation.status !== "rejected" && (
                 <button
                   type="button"
                   className="btn-secondary"
                   onClick={() => onLeave(game.id)}
                 >
-                  Leave game
+                  {participation.status === "pending" ? "Cancel request" : "Leave game"}
                 </button>
               )}
             </article>
@@ -95,11 +97,15 @@ export function GameDetailsPanel({
   onLeave,
   onBack,
   onChanged,
+  onMembershipChanged,
 }) {
   const [players, setPlayers] = useState([]);
+  const [pendingRequests, setPendingRequests] = useState([]);
   const [loadingPlayers, setLoadingPlayers] = useState(true);
   const [inspectingPlayer, setInspectingPlayer] = useState(null);
   const [ratingsRefreshKey, setRatingsRefreshKey] = useState(0);
+  const [respondingId, setRespondingId] = useState(null);
+  const [requestFeedback, setRequestFeedback] = useState("");
   const [error, setError] = useState("");
   const [ratingSuccess, setRatingSuccess] = useState("");
   const [saving, setSaving] = useState(false);
@@ -129,6 +135,7 @@ export function GameDetailsPanel({
         if (cancelled) return;
         const list = Array.isArray(data) ? data : data?.players || data?.results || [];
         setPlayers(list);
+        setPendingRequests(Array.isArray(data?.pending_requests) ? data.pending_requests : []);
       })
       .catch((requestError) => {
         if (!cancelled) setError(requestError.message);
@@ -139,7 +146,7 @@ export function GameDetailsPanel({
     return () => {
       cancelled = true;
     };
-  }, [game.id, game.is_joined, game.confirmed_players, ratingsRefreshKey]);
+  }, [game.id, game.is_joined, game.join_status, game.confirmed_players, ratingsRefreshKey]);
 
   const updateGame = async (updates) => {
     setSaving(true);
@@ -200,8 +207,46 @@ export function GameDetailsPanel({
   };
 
   const isHost = game.host === currentUserId;
+  const isPending = !isHost && game.join_status === "pending";
   const gameHasPassed = new Date(game.date_time).getTime() <= Date.now();
   const canRatePlayers = game.status === "completed" && (isHost || Boolean(game.is_joined));
+
+  const respondToRequest = async (requester, action) => {
+    if (!requester.participation_id) return;
+    setError("");
+    setRequestFeedback("");
+    setRespondingId(requester.participation_id);
+    try {
+      const updated = await api(
+        `/api/participation/${game.id}/requests/${requester.participation_id}/respond/`,
+        {
+          method: "POST",
+          body: { action },
+        }
+      );
+      const displayName = requester.full_name || requester.username || "Player";
+      setPendingRequests((current) =>
+        current.filter((item) => item.participation_id !== requester.participation_id)
+      );
+      if (action === "approve") {
+        setRequestFeedback(
+          updated.status === "waitlisted"
+            ? `${displayName} was added to the waitlist (game is full).`
+            : `Accepted ${displayName} into the game.`
+        );
+      } else {
+        setRequestFeedback(`Declined ${displayName}'s join request.`);
+      }
+      setRatingsRefreshKey((k) => k + 1);
+      if (onMembershipChanged) {
+        await onMembershipChanged();
+      }
+    } catch (requestError) {
+      setError(requestError.message || "Could not update join request.");
+    } finally {
+      setRespondingId(null);
+    }
+  };
 
   const handleJoinClick = async () => {
     if (!onJoin) return;
@@ -249,15 +294,30 @@ export function GameDetailsPanel({
           />
         </Suspense>
         <div className="location-map-header" style={{ marginTop: 10 }}>
-          {!isHost && game.status === "open" && !game.is_joined && onJoin && (
+          {!isHost && game.status === "open" && !game.is_joined && !isPending && onJoin && (
             <button
               type="button"
               className="btn-primary"
               disabled={joining}
               onClick={handleJoinClick}
             >
-              {joining ? "Joining..." : "Join Game"}
+              {joining ? "Sending request..." : "Request to Join"}
             </button>
+          )}
+          {isPending && (
+            <>
+              <span className="level-badge">Pending creator approval</span>
+              {onLeave && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={joining}
+                  onClick={handleLeaveClick}
+                >
+                  {joining ? "Cancelling..." : "Cancel request"}
+                </button>
+              )}
+            </>
           )}
           {!isHost && game.status === "open" && game.is_joined && onLeave && (
             <button
@@ -300,6 +360,89 @@ export function GameDetailsPanel({
             <button className="btn-secondary" disabled={saving} onClick={() => updateGame({ status: "cancelled" })}>Cancel game</button>
           )}
         </>
+      )}
+
+      {isHost && game.status === "open" && (
+        <div className="join-requests-section">
+          <div className="roster-section-header">
+            <h3 className="section-title" style={{ marginBottom: 0 }}>
+              Join Requests ({pendingRequests.length})
+            </h3>
+            <span className="panel-hint">
+              Accept (✓) or reject (✕) players requesting to join this game
+            </span>
+          </div>
+
+          {requestFeedback && (
+            <p className="panel-success" role="status">{requestFeedback}</p>
+          )}
+
+          {pendingRequests.length === 0 ? (
+            <p className="panel-empty">No pending join requests right now.</p>
+          ) : (
+            <div className="join-requests-list">
+              {pendingRequests.map((requester) => {
+                const reqName = requester.full_name || requester.username || "Player";
+                const isBusy = respondingId === requester.participation_id;
+                const hasRating =
+                  requester.average_rating !== null && requester.average_rating !== undefined;
+
+                return (
+                  <article className="game-card join-request-card" key={requester.participation_id || requester.id}>
+                    <div className="join-request-row">
+                      <button
+                        type="button"
+                        className="join-request-person"
+                        onClick={() => setInspectingPlayer(requester)}
+                      >
+                        <div className="player-avatar-xs">
+                          {requester.profile_picture ? (
+                            <img src={requester.profile_picture} alt={reqName} />
+                          ) : (
+                            <span>{reqName.charAt(0).toUpperCase()}</span>
+                          )}
+                        </div>
+                        <div className="join-request-meta">
+                          <strong className="player-display-name">{reqName}</strong>
+                          <span className="panel-hint">
+                            @{requester.username}
+                            {requester.skill_level ? ` · ${requester.skill_level}` : ""}
+                            {hasRating
+                              ? ` · ★ ${Number(requester.average_rating).toFixed(1)} (${requester.ratings_count})`
+                              : " · New"}
+                          </span>
+                        </div>
+                      </button>
+
+                      <div className="request-decision-actions">
+                        <button
+                          type="button"
+                          className="request-action-btn accept"
+                          aria-label={`Accept ${reqName}`}
+                          title={`Accept ${reqName}`}
+                          disabled={isBusy}
+                          onClick={() => respondToRequest(requester, "approve")}
+                        >
+                          ✓
+                        </button>
+                        <button
+                          type="button"
+                          className="request-action-btn reject"
+                          aria-label={`Reject ${reqName}`}
+                          title={`Reject ${reqName}`}
+                          disabled={isBusy}
+                          onClick={() => respondToRequest(requester, "reject")}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       <div className="roster-section-header">

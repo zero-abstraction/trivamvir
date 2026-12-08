@@ -194,6 +194,7 @@ export default function GamesMap({
           {gamesWithCoords.map(({ game, coords }) => {
             const isHost = currentUserId !== null && game.host === currentUserId;
             const isJoined = Boolean(game.is_joined);
+            const isPending = !isHost && game.join_status === "pending";
             return (
               <Marker key={game.id} position={coords}>
                 <Popup>
@@ -227,15 +228,17 @@ export default function GamesMap({
                           type="button"
                           className={`games-map-popup-btn primary ${isJoined ? "joined" : ""}`}
                           onClick={() => onJoinGame(game.id)}
-                          disabled={isJoined || joiningGameId === game.id}
+                          disabled={isJoined || isPending || joiningGameId === game.id}
                         >
                           {isHost
                             ? "Hosting"
                             : isJoined
                               ? "Joined"
-                              : joiningGameId === game.id
-                                ? "Joining..."
-                                : "Join Game"}
+                              : isPending
+                                ? "Pending"
+                                : joiningGameId === game.id
+                                  ? "Requesting..."
+                                  : "Request to Join"}
                         </button>
                       )}
                       {onSelectGame && (

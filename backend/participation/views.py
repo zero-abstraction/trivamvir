@@ -95,39 +95,26 @@ class JoinGameView(APIView):
                 player=request.user
             ).first()
 
-            if participation and participation.status != 'cancelled':
+            if participation and participation.status in ('pending', 'confirmed', 'waitlisted'):
                 return Response(
-                    {"error": "You have already joined or waitlisted for this game."},
+                    {"error": "You have already requested or joined this game."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            confirmed_count = GameParticipation.objects.filter(
-                game=game,
-                status='confirmed'
-            ).count()
-
-            # The host occupies one player slot.
-            total_players = confirmed_count + 1
-
-            if total_players < game.max_players:
-                new_status = 'confirmed'
-            else:
-                new_status = 'waitlisted'
-
             if participation:
-                participation.status = new_status
+                participation.status = 'pending'
                 participation.save()
             else:
                 participation = GameParticipation.objects.create(
                     game=game,
                     player=request.user,
-                    status=new_status
+                    status='pending',
                 )
 
             Notification.objects.create(
                 recipient=game.host,
-                title='New game participant',
-                message=f'{request.user.username} {new_status} your game "{game.title}".',
+                title='New join request',
+                message=f'{request.user.username} requested to join "{game.title}".',
                 notification_type='game_joined',
                 related_game=game,
             )
@@ -135,6 +122,88 @@ class JoinGameView(APIView):
         return Response(
             GameParticipationSerializer(participation).data,
             status=status.HTTP_201_CREATED
+        )
+
+
+class RespondJoinRequestView(APIView):
+    """Allow a game's creator to accept or reject a pending join request."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, game_id, participation_id):
+        action = str(request.data.get('action', '')).strip().lower()
+        if action not in ('approve', 'reject'):
+            return Response(
+                {'error': 'Action must be "approve" or "reject".'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            game = get_object_or_404(
+                Game.objects.select_for_update(),
+                pk=game_id,
+            )
+
+            if game.host_id != request.user.id:
+                raise PermissionDenied(
+                    'Only the game creator can approve or reject join requests.'
+                )
+
+            if game.status != 'open':
+                return Response(
+                    {'error': 'Requests can only be reviewed while the game is open.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            participation = get_object_or_404(
+                GameParticipation.objects.select_related('player'),
+                pk=participation_id,
+                game=game,
+            )
+
+            if participation.status != 'pending':
+                return Response(
+                    {'error': 'This join request has already been handled.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if action == 'approve':
+                confirmed_count = GameParticipation.objects.filter(
+                    game=game,
+                    status='confirmed',
+                ).count()
+                if confirmed_count + 1 < game.max_players:
+                    participation.status = 'confirmed'
+                    notif_title = 'Join request approved'
+                    notif_message = f'{request.user.username} accepted your request to join "{game.title}".'
+                    notif_type = 'game_joined'
+                else:
+                    participation.status = 'waitlisted'
+                    notif_title = 'Waitlisted for game'
+                    notif_message = (
+                        f'"{game.title}" is currently full, so {request.user.username} '
+                        'placed you on the waitlist.'
+                    )
+                    notif_type = 'waitlist_promoted'
+            else:
+                participation.status = 'rejected'
+                notif_title = 'Join request declined'
+                notif_message = f'{request.user.username} declined your request to join "{game.title}".'
+                notif_type = 'game_updated'
+
+            participation.save()
+
+            Notification.objects.create(
+                recipient=participation.player,
+                title=notif_title,
+                message=notif_message,
+                notification_type=notif_type,
+                related_game=game,
+            )
+
+        return Response(
+            GameParticipationSerializer(participation).data,
+            status=status.HTTP_200_OK,
         )
 
 
@@ -155,14 +224,14 @@ class LeaveGameView(APIView):
                 GameParticipation,
                 game=game,
                 player=request.user,
-                status__in=['confirmed', 'waitlisted']
+                status__in=['pending', 'confirmed', 'waitlisted']
             )
 
             was_confirmed = participation.status == 'confirmed'
 
             participation.status = 'cancelled'
             participation.save()
-            if game.host_id != request.user.id:
+            if was_confirmed and game.host_id != request.user.id:
                 Notification.objects.create(
                     recipient=game.host,
                     title='A player left your game',

@@ -434,3 +434,21 @@ html[data-theme="light"] .safety-record-row {
   border-color: #e5e7eb;
   color: #111827;
 }
+
+html[data-theme="light"] .join-btn.pending {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #f59e0b;
+}
+
+html[data-theme="light"] .request-action-btn.accept {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #22c55e;
+}
+
+html[data-theme="light"] .request-action-btn.reject {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #ef4444;
+}

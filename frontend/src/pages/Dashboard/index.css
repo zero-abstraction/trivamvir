@@ -1500,3 +1500,100 @@
   background: #121214;
   border: 1px solid #242429;
 }
+
+.join-btn.pending {
+  background: #262015;
+  color: #fbbf24;
+  border: 1px solid #d97706;
+}
+
+.notification-card-link {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #FF6500;
+}
+
+.join-requests-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.join-requests-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.join-request-card {
+  padding: 12px 14px;
+}
+
+.join-request-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.join-request-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  flex: 1;
+}
+
+.join-request-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.request-decision-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.request-action-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.request-action-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+
+.request-action-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.request-action-btn.accept {
+  background: #142a1b;
+  color: #4ade80;
+  border: 1px solid #22c55e;
+}
+
+.request-action-btn.reject {
+  background: #2b1315;
+  color: #f87171;
+  border: 1px solid #ef4444;
+}

@@ -6,8 +6,10 @@ from django.conf import settings
 class GameParticipation(models.Model):
 
     STATUS_CHOICES = [
+        ('pending', 'Pending Approval'),
         ('confirmed', 'Confirmed'),
         ('waitlisted', 'Waitlisted'),
+        ('rejected', 'Rejected'),
         ('cancelled', 'Cancelled'),
     ]
 

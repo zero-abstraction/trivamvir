@@ -60,6 +60,7 @@ class GameListSerializer(serializers.ListSerializer):
 class GameSerializer(serializers.ModelSerializer):
     confirmed_players = serializers.SerializerMethodField()
     is_joined = serializers.SerializerMethodField()
+    join_status = serializers.SerializerMethodField()
     host_summary = serializers.SerializerMethodField()
     address_text = serializers.CharField(source='address', read_only=True)
     latitude = serializers.FloatField(
@@ -100,6 +101,7 @@ class GameSerializer(serializers.ModelSerializer):
             'status',
             'confirmed_players',
             'is_joined',
+            'join_status',
             'created_at',
             'updated_at',
         ]
@@ -173,6 +175,19 @@ class GameSerializer(serializers.ModelSerializer):
             player=user,
             status__in=['confirmed', 'waitlisted'],
         ).exists()
+
+    def get_join_status(self, game):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not user.is_authenticated:
+            return None
+        if game.host_id == user.id:
+            return 'host'
+        participation = GameParticipation.objects.filter(
+            game=game,
+            player=user,
+        ).only('status').first()
+        return participation.status if participation else None
 
     def get_host_summary(self, game):
         host = game.host

@@ -138,6 +138,7 @@ function Dashboard({ initialTab = "discover" }) {
   const [participations, setParticipations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dataError, setDataError] = useState("");
+  const [dataSuccess, setDataSuccess] = useState("");
   const [createError, setCreateError] = useState("");
   const [pinError, setPinError] = useState("");
   const [createFieldErrors, setCreateFieldErrors] = useState({});
@@ -321,14 +322,36 @@ function Dashboard({ initialTab = "discover" }) {
 
   const handleJoinGame = async (gameId) => {
     setDataError("");
+    setDataSuccess("");
     setJoiningGameId(gameId);
     try {
-      await api(`/api/participation/${gameId}/join/`, { method: "POST" });
+      const created = await api(`/api/participation/${gameId}/join/`, { method: "POST" });
       await refreshLists();
+      if (created?.status === "pending") {
+        setDataSuccess("Join request sent! Waiting for the game creator's approval.");
+      }
     } catch (error) {
       setDataError(error.message);
     } finally {
       setJoiningGameId(null);
+    }
+  };
+
+  const openGameFromNotification = async (gameId) => {
+    if (!gameId) return;
+    setDataError("");
+    if (allGames.some((g) => g.id === gameId)) {
+      setSelectedGameId(gameId);
+      return;
+    }
+    try {
+      const fetchedGame = await api(`/api/games/${gameId}/`);
+      setGames((current) => (
+        current.some((g) => g.id === fetchedGame.id) ? current : [fetchedGame, ...current]
+      ));
+      setSelectedGameId(fetchedGame.id);
+    } catch (error) {
+      setDataError(error.message || "Could not open the requested game.");
     }
   };
 
@@ -623,6 +646,7 @@ function Dashboard({ initialTab = "discover" }) {
         </div>
 
         {dataError && <p className="panel-error" role="alert">{dataError}</p>}
+        {dataSuccess && <p className="panel-success" role="status">{dataSuccess}</p>}
         {loading && <p className="panel-empty">Loading your account and nearby games...</p>}
 
         {selectedGame && !loading && (
@@ -643,6 +667,7 @@ function Dashboard({ initialTab = "discover" }) {
             onJoin={handleJoinGame}
             onLeave={handleLeaveGame}
             onBack={() => setSelectedGameId(null)}
+            onMembershipChanged={refreshLists}
             onChanged={(updated) => {
               setGames((current) => current.map((game) => (
                 game.id === updated.id ? updated : game
@@ -847,11 +872,19 @@ function Dashboard({ initialTab = "discover" }) {
                       </div>
 
                       <button
-                        className={`join-btn ${game.is_joined ? "joined" : ""}`}
+                        className={`join-btn ${game.is_joined ? "joined" : game.join_status === "pending" ? "pending" : ""}`}
                         onClick={() => handleJoinGame(game.id)}
-                        disabled={game.is_joined}
+                        disabled={game.is_joined || game.join_status === "pending" || joiningGameId === game.id}
                       >
-                        {game.host === user?.id ? "Hosting" : game.is_joined ? "Joined" : "Join Game"}
+                        {game.host === user?.id
+                          ? "Hosting"
+                          : game.is_joined
+                            ? "Joined"
+                            : game.join_status === "pending"
+                              ? "Pending"
+                              : joiningGameId === game.id
+                                ? "Requesting..."
+                                : "Request to Join"}
                       </button>
                     </div>
                     <button
@@ -1026,7 +1059,10 @@ function Dashboard({ initialTab = "discover" }) {
           </section>
         )}
         {!selectedGame && activeTab === "notifications" && !loading && (
-          <NotificationsPanel onBack={() => setActiveTab("profile")} />
+          <NotificationsPanel
+            onBack={() => setActiveTab("profile")}
+            onOpenGame={openGameFromNotification}
+          />
         )}
         {!selectedGame && activeTab === "account" && !loading && (
           <AccountPanel
@@ -1091,14 +1127,15 @@ function Dashboard({ initialTab = "discover" }) {
         !loading &&
         selectedGame.host !== user?.id &&
         selectedGame.status === "open" &&
-        !selectedGame.is_joined && (
+        !selectedGame.is_joined &&
+        selectedGame.join_status !== "pending" && (
           <button
             type="button"
             className="btn-primary floating-join-btn"
             disabled={joiningGameId === selectedGame.id}
             onClick={() => handleJoinGame(selectedGame.id)}
           >
-            {joiningGameId === selectedGame.id ? "Joining..." : "Join"}
+            {joiningGameId === selectedGame.id ? "Sending..." : "Request to Join"}
           </button>
         )}
 

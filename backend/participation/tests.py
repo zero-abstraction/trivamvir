@@ -4,6 +4,7 @@ from rest_framework.test import APIClient
 
 from games.models import Game
 from notifications.models import Notification
+from profiles.models import Profile
 from users.models import User
 
 
@@ -24,6 +25,8 @@ class ParticipationApiTests(TestCase):
             username='other',
             password='test-password',
         )
+        Profile.objects.create(user=self.player, full_name='Rohan Mehta', city='Delhi')
+        Profile.objects.create(user=self.other, full_name='Aman Verma', city='Noida')
         self.game = Game.objects.create(
             host=self.host,
             title='Morning badminton',
@@ -34,28 +37,118 @@ class ParticipationApiTests(TestCase):
             max_players=4,
         )
 
-    def test_join_creates_participation_and_notifies_host(self):
-        client = APIClient()
-        client.force_authenticate(self.player)
+    def test_join_requires_creator_approval_and_notifies_host(self):
+        player_client = APIClient()
+        player_client.force_authenticate(self.player)
 
-        response = client.post(
+        response = player_client.post(
             f'/api/participation/{self.game.id}/join/',
             format='json',
         )
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data['status'], 'confirmed')
+        self.assertEqual(response.data['status'], 'pending')
+        participation_id = response.data['id']
+
+        host_notif = Notification.objects.filter(
+            recipient=self.host,
+            notification_type='game_joined',
+            related_game=self.game,
+        ).first()
+        self.assertIsNotNone(host_notif)
+
+        # While pending, player is not yet confirmed
+        game_data = player_client.get(f'/api/games/{self.game.id}/').data
+        self.assertFalse(game_data['is_joined'])
+        self.assertEqual(game_data['join_status'], 'pending')
+        self.assertEqual(game_data['confirmed_players'], 1)
+
+        # Non-host does not see pending_requests in GamePlayersView
+        non_host_players = player_client.get(f'/api/games/{self.game.id}/players/').data
+        self.assertEqual(non_host_players['pending_requests'], [])
+
+        # Non-host cannot approve or reject
+        other_client = APIClient()
+        other_client.force_authenticate(self.other)
+        forbidden_respond = other_client.post(
+            f'/api/participation/{self.game.id}/requests/{participation_id}/respond/',
+            {'action': 'approve'},
+            format='json',
+        )
+        self.assertEqual(forbidden_respond.status_code, 403)
+
+        # Host sees pending_requests with requester's name & participation_id and approves
+        host_client = APIClient()
+        host_client.force_authenticate(self.host)
+        host_players = host_client.get(f'/api/games/{self.game.id}/players/').data
+        self.assertEqual(len(host_players['pending_requests']), 1)
+        self.assertEqual(host_players['pending_requests'][0]['full_name'], 'Rohan Mehta')
+        self.assertEqual(host_players['pending_requests'][0]['participation_id'], participation_id)
+
+        approve_resp = host_client.post(
+            f'/api/participation/{self.game.id}/requests/{participation_id}/respond/',
+            {'action': 'approve'},
+            format='json',
+        )
+        self.assertEqual(approve_resp.status_code, 200)
+        self.assertEqual(approve_resp.data['status'], 'confirmed')
+
+        # Player is notified and is now confirmed
         self.assertTrue(
             Notification.objects.filter(
-                recipient=self.host,
-                notification_type='game_joined',
+                recipient=self.player,
+                related_game=self.game,
+                title='Join request approved',
+            ).exists()
+        )
+        updated_game_data = player_client.get(f'/api/games/{self.game.id}/').data
+        self.assertTrue(updated_game_data['is_joined'])
+        self.assertEqual(updated_game_data['join_status'], 'confirmed')
+        self.assertEqual(updated_game_data['confirmed_players'], 2)
+
+    def test_host_can_reject_join_request(self):
+        other_client = APIClient()
+        other_client.force_authenticate(self.other)
+        req_resp = other_client.post(f'/api/participation/{self.game.id}/join/', format='json')
+        participation_id = req_resp.data['id']
+
+        host_client = APIClient()
+        host_client.force_authenticate(self.host)
+        reject_resp = host_client.post(
+            f'/api/participation/{self.game.id}/requests/{participation_id}/respond/',
+            {'action': 'reject'},
+            format='json',
+        )
+        self.assertEqual(reject_resp.status_code, 200)
+        self.assertEqual(reject_resp.data['status'], 'rejected')
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.other,
+                related_game=self.game,
+                title='Join request declined',
             ).exists()
         )
 
     def test_only_host_or_confirmed_participants_can_view_participants(self):
         client = APIClient()
         client.force_authenticate(self.player)
-        client.post(f'/api/participation/{self.game.id}/join/', format='json')
+        join_resp = client.post(f'/api/participation/{self.game.id}/join/', format='json')
+        participation_id = join_resp.data['id']
+
+        # Before host approval, player cannot access confirmed-only participants endpoint
+        self.assertEqual(
+            client.get(f'/api/participation/{self.game.id}/participants/').status_code,
+            403,
+        )
+
+        # After host approval, confirmed player can access participants while other gets 403
+        host_client = APIClient()
+        host_client.force_authenticate(self.host)
+        host_client.post(
+            f'/api/participation/{self.game.id}/requests/{participation_id}/respond/',
+            {'action': 'approve'},
+            format='json',
+        )
 
         response = client.get(
             f'/api/participation/{self.game.id}/participants/'

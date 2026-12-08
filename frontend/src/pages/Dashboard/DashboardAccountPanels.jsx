@@ -36,7 +36,7 @@ function formatRelativeTime(value) {
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export function NotificationsPanel({ onBack }) {
+export function NotificationsPanel({ onBack, onOpenGame }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [markingAll, setMarkingAll] = useState(false);
@@ -64,15 +64,19 @@ export function NotificationsPanel({ onBack }) {
   }, []);
 
   const markRead = async (item) => {
-    if (item.is_read) return;
-    setError("");
-    try {
-      const updated = await api(`/api/notifications/${item.id}/read/`, { method: "PATCH" });
-      setNotifications((current) => current.map((notice) => (
-        notice.id === item.id ? updated : notice
-      )));
-    } catch (requestError) {
-      setError(requestError.message);
+    if (!item.is_read) {
+      setError("");
+      try {
+        const updated = await api(`/api/notifications/${item.id}/read/`, { method: "PATCH" });
+        setNotifications((current) => current.map((notice) => (
+          notice.id === item.id ? updated : notice
+        )));
+      } catch (requestError) {
+        setError(requestError.message);
+      }
+    }
+    if (item.related_game && onOpenGame) {
+      onOpenGame(item.related_game);
     }
   };
 
@@ -140,6 +144,9 @@ export function NotificationsPanel({ onBack }) {
                 </span>
               </div>
               <div className="notification-card-body">{item.message}</div>
+              {item.related_game && (
+                <div className="notification-card-link">View game details →</div>
+              )}
             </button>
           );
         })}

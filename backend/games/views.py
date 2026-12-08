@@ -348,9 +348,35 @@ class GamePlayersView(APIView):
             joined_at_by_user_id=joined_at_by_user_id,
             ratings_limit=10,
         )
+
+        pending_requests = []
+        if request.user.is_authenticated and request.user.id == game.host_id:
+            pending_participations = list(
+                GameParticipation.objects.filter(game=game, status='pending')
+                .select_related('player')
+                .order_by('joined_at')
+            )
+            pending_users = [
+                p.player for p in pending_participations
+                if p.player_id not in blocker_ids
+            ]
+            pending_profiles = build_player_profile_payloads(
+                pending_users,
+                viewer=request.user,
+                ratings_limit=10,
+            )
+            participation_by_uid = {p.player_id: p for p in pending_participations}
+            for profile_item in pending_profiles:
+                p_obj = participation_by_uid.get(profile_item['id'])
+                if p_obj:
+                    profile_item['participation_id'] = p_obj.id
+                    profile_item['requested_at'] = p_obj.joined_at
+                pending_requests.append(profile_item)
+
         return Response({
             'game_id': game.id,
             'confirmed_players': len(players_payload),
             'max_players': game.max_players,
             'players': players_payload,
+            'pending_requests': pending_requests,
         })
