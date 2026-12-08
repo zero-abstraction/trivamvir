@@ -143,3 +143,19 @@ class PublicProfileAndGamePlayersTests(TestCase):
         self.assertEqual(open_game_data['host_summary']['full_name'], 'Aarav Sharma')
         self.assertEqual(open_game_data['host_summary']['average_rating'], 5.0)
         self.assertEqual(open_game_data['host_summary']['ratings_count'], 1)
+
+    def test_my_profile_endpoint_includes_ratings_received_from_other_players(self):
+        client = APIClient()
+        client.force_authenticate(self.host)
+
+        me_resp = client.get('/api/profiles/me/')
+        self.assertEqual(me_resp.status_code, 200)
+        self.assertEqual(me_resp.data['average_rating'], 5.0)
+        self.assertEqual(me_resp.data['ratings_count'], 1)
+        self.assertEqual(me_resp.data['rating_breakdown']['5'], 1)
+        self.assertEqual(len(me_resp.data['ratings']), 1)
+        self.assertEqual(me_resp.data['ratings'][0]['reviewer_name'], 'Riya Verma')
+        self.assertEqual(
+            me_resp.data['ratings'][0]['comment'],
+            'Always on time and great sportsmanship!',
+        )

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import PlayerRatingsSection from "./PlayerRatingsSection";
 
 function formatLabel(value, fallback = "Not set") {
   if (!value) return fallback;
@@ -12,11 +13,6 @@ function formatLabel(value, fallback = "Not set") {
 function formatReviewDate(value) {
   if (!value) return "";
   return new Date(value).toLocaleDateString([], { dateStyle: "medium" });
-}
-
-function renderStars(score) {
-  const rounded = Math.round(Number(score) || 0);
-  return "★".repeat(Math.max(0, Math.min(5, rounded))) + "☆".repeat(Math.max(0, 5 - rounded));
 }
 
 export default function PlayerProfileModal({ player, onClose }) {
@@ -63,10 +59,6 @@ export default function PlayerProfileModal({ player, onClose }) {
 
   const displayName = details.full_name || details.username || "Player";
   const avatarLetter = displayName.charAt(0).toUpperCase();
-  const ratings = Array.isArray(details.ratings) ? details.ratings : [];
-  const ratingsCount = Number(details.ratings_count || 0);
-  const averageRating = details.average_rating;
-  const breakdown = details.rating_breakdown || { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
   const preferredSports = Array.isArray(details.preferred_sports) ? details.preferred_sports : [];
 
   return (
@@ -155,92 +147,16 @@ export default function PlayerProfileModal({ player, onClose }) {
           )}
         </div>
 
-        <div className="player-ratings-section">
-          <h3 className="section-title">Co-player Ratings</h3>
-
-          <div className="rating-summary-card">
-            <div className="rating-summary-score">
-              <div className="rating-big-number">
-                {averageRating !== null && averageRating !== undefined
-                  ? Number(averageRating).toFixed(1)
-                  : "—"}
-              </div>
-              <div className="rating-stars-gold" aria-hidden="true">
-                {averageRating !== null && averageRating !== undefined
-                  ? renderStars(averageRating)
-                  : "☆☆☆☆☆"}
-              </div>
-              <div className="panel-hint">
-                {ratingsCount === 0
-                  ? "No ratings yet"
-                  : `${ratingsCount} ${ratingsCount === 1 ? "rating" : "ratings"} from co-players`}
-              </div>
-            </div>
-
-            <div className="rating-bars">
-              {[5, 4, 3, 2, 1].map((star) => {
-                const count = Number(breakdown[String(star)] ?? breakdown[star] ?? 0);
-                const pct = ratingsCount > 0 ? Math.round((count / ratingsCount) * 100) : 0;
-                return (
-                  <div className="rating-bar-row" key={star}>
-                    <span className="rating-bar-label">{star} ★</span>
-                    <div className="rating-bar-track">
-                      <div className="rating-bar-fill" style={{ width: `${pct}%` }} />
-                    </div>
-                    <span className="rating-bar-count">{count}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {loading && ratings.length === 0 && (
-            <p className="panel-hint">Loading player ratings...</p>
-          )}
-          {error && <p className="panel-error" role="alert">{error}</p>}
-
-          {!loading && ratings.length === 0 && !error && (
-            <p className="panel-empty">No other players have rated {displayName} yet.</p>
-          )}
-
-          {ratings.length > 0 && (
-            <div className="player-reviews-list">
-              {ratings.map((review) => {
-                const reviewerName = review.reviewer_name || review.reviewer_username || "Player";
-                return (
-                  <article className="rating-review-card" key={review.id}>
-                    <div className="rating-review-top">
-                      <div className="rating-reviewer-meta">
-                        <div className="player-avatar-xs">
-                          {review.reviewer_profile_picture ? (
-                            <img src={review.reviewer_profile_picture} alt={reviewerName} />
-                          ) : (
-                            <span>{reviewerName.charAt(0).toUpperCase()}</span>
-                          )}
-                        </div>
-                        <div>
-                          <strong className="rating-reviewer-name">{reviewerName}</strong>
-                          <div className="panel-hint">
-                            @{review.reviewer_username} · {formatReviewDate(review.created_at)}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="player-rating-pill">{review.rating} ★</span>
-                    </div>
-
-                    <div className="rating-game-context">
-                      Played together in <strong>{review.game_title}</strong> ({formatLabel(review.game_sport)})
-                    </div>
-
-                    {review.comment && (
-                      <p className="rating-review-comment">“{review.comment}”</p>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <PlayerRatingsSection
+          title="Co-player Ratings"
+          subjectName={displayName}
+          averageRating={details.average_rating}
+          ratingsCount={details.ratings_count}
+          ratingBreakdown={details.rating_breakdown}
+          ratings={details.ratings}
+          loading={loading}
+          error={error}
+        />
       </div>
     </div>
   );

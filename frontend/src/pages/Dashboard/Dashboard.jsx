@@ -17,6 +17,7 @@ const VenueOwnerPortal = lazy(() => import("../VenuePortal/VenueOwnerPortal"));
 const OrganizerPortal = lazy(() => import("../OrganizerPortal/OrganizerPortal"));
 const GamesMap = lazy(() => import("../../components/GamesMap"));
 import PlayerProfileModal from "../../components/PlayerProfileModal";
+import PlayerRatingsSection from "../../components/PlayerRatingsSection";
 import {
   ChatPanel,
   GameDetailsPanel,
@@ -291,6 +292,22 @@ function Dashboard({ initialTab = "discover" }) {
       cancelled = true;
     };
   }, [userCoords, games]);
+
+  useEffect(() => {
+    if (!getToken()) return;
+    if (activeTab !== "profile" && !showProfileModal) return;
+    let cancelled = false;
+    api("/api/profiles/me/")
+      .then((profileData) => {
+        if (!cancelled) setProfile(profileData);
+      })
+      .catch(() => {
+        // Keep existing profile data on transient fetch failure
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, showProfileModal]);
 
   const refreshLists = async () => {
     const [gamesData, participationData, venuesData] = await Promise.all([
@@ -974,6 +991,10 @@ function Dashboard({ initialTab = "discover" }) {
                 <strong>{profile?.is_profile_public === false ? "Private" : "Public"}</strong>
               </div>
               <div className="info-row">
+                <span>Games Played</span>
+                <strong>{profile?.games_played ?? 0}</strong>
+              </div>
+              <div className="info-row">
                 <span>Member Since</span>
                 <strong>
                   {user?.date_joined
@@ -982,6 +1003,16 @@ function Dashboard({ initialTab = "discover" }) {
                 </strong>
               </div>
             </div>
+
+            <PlayerRatingsSection
+              title="Ratings from Other Players"
+              subjectName="you"
+              averageRating={profile?.average_rating}
+              ratingsCount={profile?.ratings_count}
+              ratingBreakdown={profile?.rating_breakdown}
+              ratings={profile?.ratings}
+              emptyMessage="No other players have rated you yet. Ratings from teammates and opponents after completed games will appear here."
+            />
 
             <div className="profile-actions">
               <button className="btn-primary" onClick={() => navigate("/edit-profile")}>Edit profile</button>
@@ -1192,6 +1223,14 @@ function Dashboard({ initialTab = "discover" }) {
             </div>
 
             <div className="modal-info">
+              <div className="info-row">
+                <span>Player Rating</span>
+                <strong>
+                  {profile?.average_rating !== null && profile?.average_rating !== undefined
+                    ? `★ ${Number(profile.average_rating).toFixed(1)} (${profile.ratings_count || 0})`
+                    : "No ratings yet"}
+                </strong>
+              </div>
               <div className="info-row">
                 <span>Skill Level</span>
                 <strong>{profile?.skill_level || "Intermediate"}</strong>
