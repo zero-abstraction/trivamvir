@@ -1,6 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { API_BASE, api, clearSession, getToken, profileNeedsOnboarding } from "../../api";
+import {
+  API_BASE,
+  api,
+  applyTheme,
+  clearSession,
+  getSavedTheme,
+  getToken,
+  profileNeedsOnboarding,
+} from "../../api";
 
 const LocationPicker = lazy(() => import("../../components/LocationPicker"));
 const VenueOwnerPortal = lazy(() => import("../VenuePortal/VenueOwnerPortal"));
@@ -142,7 +150,12 @@ function Dashboard({ initialTab = "discover" }) {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showScreensMenu, setShowScreensMenu] = useState(false);
+  const [theme, setTheme] = useState(getSavedTheme);
   const [newGame, setNewGame] = useState(createInitialNewGame);
+
+  const toggleTheme = () => {
+    setTheme((current) => applyTheme(current === "light" ? "dark" : "light"));
+  };
 
   useEffect(() => {
     if (!getToken()) {
@@ -952,14 +965,30 @@ function Dashboard({ initialTab = "discover" }) {
                 <h2 className="drawer-title">TRIVAMVIR</h2>
                 <p className="drawer-sub">All app screens & portals</p>
               </div>
-              <button
-                type="button"
-                className="drawer-close"
-                onClick={() => setShowScreensMenu(false)}
-                aria-label="Close menu"
-              >
-                ✕
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={theme === "light"}
+                  aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+                  className={`theme-flip-btn ${theme === "light" ? "light" : ""}`}
+                  onClick={toggleTheme}
+                  title={theme === "light" ? "Light mode on" : "Dark mode on"}
+                >
+                  <span className="theme-flip-track">
+                    <span className="theme-flip-thumb" />
+                  </span>
+                  <span className="theme-flip-label">{theme === "light" ? "☀️" : "🌙"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="drawer-close"
+                  onClick={() => setShowScreensMenu(false)}
+                  aria-label="Close menu"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
             <div className="drawer-body">
               {APP_SCREEN_GROUPS.map((section) => (

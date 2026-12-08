@@ -78,3 +78,195 @@ input:focus, select:focus, textarea:focus {
     box-shadow: 0 25px 70px rgba(0, 0, 0, 0.9), 0 0 0 2px #222;
   }
 }
+
+/* Compact theme flip button in Tabs drawer */
+.theme-flip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #141414;
+  border: 1px solid #292929;
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.theme-flip-track {
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: #292929;
+  position: relative;
+  display: inline-block;
+  transition: background 0.15s ease;
+}
+
+.theme-flip-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: left 0.15s ease;
+}
+
+.theme-flip-btn.light .theme-flip-track {
+  background: #ff6500;
+}
+
+.theme-flip-btn.light .theme-flip-thumb {
+  left: 14px;
+}
+
+/* Light Mode Theme */
+html[data-theme="light"] {
+  --bg-dark: #ffffff;
+  --bg-card: #f8f9fa;
+  --bg-surface: #f1f3f5;
+  --border-color: #e5e7eb;
+  --text-primary: #111827;
+  --text-muted: #4b5563;
+  --text-dim: #6b7280;
+}
+
+html[data-theme="light"] body {
+  background-color: #eceef1;
+  color: #111827;
+}
+
+html[data-theme="light"] .app-viewport {
+  background-color: #ffffff;
+  color: #111827;
+  border-color: #d1d5db;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12);
+}
+
+html[data-theme="light"] .discover-screen,
+html[data-theme="light"] .screens-drawer,
+html[data-theme="light"] .modal-sheet,
+html[data-theme="light"] .tab-bar {
+  background: #ffffff;
+  color: #111827;
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .discover-greeting,
+html[data-theme="light"] .section-title,
+html[data-theme="light"] .game-card-title,
+html[data-theme="light"] .soon-title,
+html[data-theme="light"] .drawer-title,
+html[data-theme="light"] .modal-title,
+html[data-theme="light"] .chat-message p,
+html[data-theme="light"] .chat-message strong {
+  color: #111827;
+}
+
+html[data-theme="light"] .location-badge,
+html[data-theme="light"] .drawer-sub,
+html[data-theme="light"] .drawer-group-title,
+html[data-theme="light"] .soon-venue,
+html[data-theme="light"] .game-card-details,
+html[data-theme="light"] .panel-copy,
+html[data-theme="light"] .panel-hint,
+html[data-theme="light"] .panel-empty,
+html[data-theme="light"] .tab-item {
+  color: #4b5563;
+}
+
+html[data-theme="light"] .tab-item.active {
+  color: #ff6500;
+}
+
+html[data-theme="light"] .game-card,
+html[data-theme="light"] .soon-card,
+html[data-theme="light"] .search-bar,
+html[data-theme="light"] .filter-chip,
+html[data-theme="light"] .view-toggle,
+html[data-theme="light"] .tabs-menu-btn,
+html[data-theme="light"] .alert-pill,
+html[data-theme="light"] .profile-avatar-btn,
+html[data-theme="light"] .drawer-close,
+html[data-theme="light"] .drawer-item,
+html[data-theme="light"] .auth-input,
+html[data-theme="light"] .btn-secondary,
+html[data-theme="light"] .chat-message,
+html[data-theme="light"] .notification-card,
+html[data-theme="light"] .theme-flip-btn {
+  background: #f8f9fa;
+  color: #111827;
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .search-bar input {
+  color: #111827;
+}
+
+html[data-theme="light"] .filter-chip.active,
+html[data-theme="light"] .toggle-btn.active {
+  background: #ff6500;
+  color: #000000;
+  border-color: #ff6500;
+}
+
+html[data-theme="light"] .toggle-btn {
+  color: #4b5563;
+}
+
+html[data-theme="light"] .notification-card.read {
+  background: #ffffff;
+  border-color: #f3f4f6;
+  color: #6b7280;
+}
+
+html[data-theme="light"] .venue-portal-shell {
+  background: #f8f9fa;
+  color: #111827;
+}
+
+html[data-theme="light"] .venue-portal-sidebar,
+html[data-theme="light"] .venue-portal-topbar,
+html[data-theme="light"] .venue-portal-card {
+  background: #ffffff;
+  color: #111827;
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .venue-portal-muted,
+html[data-theme="light"] .venue-portal-label,
+html[data-theme="light"] .venue-portal-nav-btn {
+  color: #4b5563;
+}
+
+html[data-theme="light"] .venue-portal-nav-btn.active {
+  background: #ff6500;
+  color: #000000;
+}
+
+html[data-theme="light"] .venue-portal-input,
+html[data-theme="light"] .portal-textarea,
+html[data-theme="light"] .venue-portal-back-btn,
+html[data-theme="light"] .venue-portal-pill,
+html[data-theme="light"] .venue-portal-slot.open,
+html[data-theme="light"] .venue-portal-alert-btn,
+html[data-theme="light"] .venue-portal-avatar,
+html[data-theme="light"] .venue-portal-stepper-btn {
+  background: #f3f4f6;
+  color: #111827;
+  border-color: #d1d5db;
+}
+
+html[data-theme="light"] .venue-portal-pill.active {
+  background: #ff6500;
+  color: #000000;
+  border-color: #ff6500;
+}
+
+html[data-theme="light"] .venue-portal-row,
+html[data-theme="light"] .venue-portal-table-row,
+html[data-theme="light"] .portal-row-flush {
+  border-bottom-color: #e5e7eb;
+}

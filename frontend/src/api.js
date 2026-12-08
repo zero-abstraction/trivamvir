@@ -1,5 +1,27 @@
 export const API_BASE = "http://127.0.0.1:8000";
 const TOKEN_KEY = "trivamvir_token";
+const THEME_KEY = "trivamvir_theme";
+
+export function getSavedTheme() {
+  try {
+    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+export function applyTheme(theme) {
+  const normalized = theme === "light" ? "light" : "dark";
+  if (typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-theme", normalized);
+  }
+  try {
+    localStorage.setItem(THEME_KEY, normalized);
+  } catch {
+    // ignore storage errors
+  }
+  return normalized;
+}
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);

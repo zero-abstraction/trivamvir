@@ -7,7 +7,10 @@ import Login from './pages/Login/Login';
 import LoginSuccess from './pages/LoginSuccess/LoginSuccess';
 import Onboarding from './pages/Onboarding/Onboarding';
 import Dashboard from './pages/Dashboard/Dashboard';
+import { applyTheme, getSavedTheme } from './api';
 import './global.css';
+
+applyTheme(getSavedTheme());
 
 // Master Router configured in the desired prototype order:
 // 1. Splash -> 2. Welcome -> 3. Auth (Login/Register) -> 4. LoginSuccess -> 5. Onboarding -> 6. Discover (Dashboard)
