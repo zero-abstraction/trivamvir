@@ -488,3 +488,13 @@ html[data-theme="light"] .status-completed-badge {
   color: #15803d;
   border-color: #22c55e;
 }
+
+html[data-theme="light"] .game-info-list {
+  background: #f8f9fa;
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .info-row-stacked {
+  border-top-color: #e5e7eb;
+  color: #4b5563;
+}

@@ -14,6 +14,14 @@ function formatDate(value) {
   });
 }
 
+function formatLabel(value, fallback = "Not set") {
+  if (!value) return fallback;
+  return String(value)
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 export function MyGamesPanel({
   hostedGames = [],
   participations,
@@ -290,20 +298,50 @@ export function GameDetailsPanel({
   };
 
   const [editErrors, setEditErrors] = useState({});
+  const [editSaveSuccess, setEditSaveSuccess] = useState("");
+  const [editSaveError, setEditSaveError] = useState("");
 
   const saveChanges = async (event) => {
     event.preventDefault();
+    setEditSaveSuccess("");
+    setEditSaveError("");
+    const trimmed = {
+      title: form.title.trim(),
+      venue_name: form.venue_name.trim(),
+      address: form.address.trim(),
+      description: form.description.trim(),
+    };
     const errors = validateMandatoryFields({
-      title: form.title,
-      venue_name: form.venue_name,
-      address: form.address,
+      title: trimmed.title,
+      venue_name: trimmed.venue_name,
+      address: trimmed.address,
     });
     if (Object.keys(errors).length > 0) {
       setEditErrors(errors);
       return;
     }
     setEditErrors({});
-    await updateGame(form);
+    setSaving(true);
+    try {
+      const updated = await api(`/api/games/${game.id}/`, {
+        method: "PATCH",
+        body: trimmed,
+      });
+      onChanged(updated);
+      setForm({
+        title: updated.title,
+        venue_name: updated.venue_name,
+        address: updated.address,
+        description: updated.description || "",
+      });
+      const msg = `Game "${updated.title}" updated successfully.`;
+      setEditSaveSuccess(msg);
+      setGameUpdateSuccess(msg);
+    } catch (requestError) {
+      setEditSaveError(requestError.message || "Could not save game changes.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const submitRating = async (player, event) => {
@@ -518,14 +556,48 @@ export function GameDetailsPanel({
           </p>
         )}
         <h2 className="game-card-title">{game.title}</h2>
-        <p className="panel-copy">{formatDate(game.date_time)} · {game.venue_name}, {game.address}</p>
-        <p className="panel-copy">{game.description || "No game description."}</p>
-        <p className="panel-hint">
-          {game.confirmed_players || 1} / {game.max_players} players · {game.skill_level}
+        <div className="game-info-list">
+          <div className="info-row">
+            <span>Title</span>
+            <strong>{game.title}</strong>
+          </div>
+          <div className="info-row">
+            <span>Sport</span>
+            <strong>{formatLabel(game.sport)}</strong>
+          </div>
+          <div className="info-row">
+            <span>Date & Time</span>
+            <strong>{formatDate(game.date_time)}</strong>
+          </div>
+          <div className="info-row">
+            <span>Place / Venue</span>
+            <strong>{game.venue_name}</strong>
+          </div>
+          <div className="info-row">
+            <span>Address</span>
+            <strong>{game.address}</strong>
+          </div>
+          <div className="info-row">
+            <span>Players</span>
+            <strong>{game.confirmed_players || 1} / {game.max_players}</strong>
+          </div>
+          <div className="info-row">
+            <span>Skill Level</span>
+            <strong>{formatLabel(game.skill_level)}</strong>
+          </div>
           {game.host_summary && (
-            <> · Matchmaker: {game.host_summary.full_name || game.host_summary.username}</>
+            <div className="info-row">
+              <span>Matchmaker</span>
+              <strong>{game.host_summary.full_name || game.host_summary.username}</strong>
+            </div>
           )}
-        </p>
+          <div className="info-row-stacked">
+            <span>Description</span>
+            <p className="panel-copy" style={{ margin: "4px 0 0" }}>
+              {game.description || "No game description provided."}
+            </p>
+          </div>
+        </div>
         <Suspense fallback={<p className="panel-hint">Loading map...</p>}>
           <LocationMap
             latitude={game.latitude}
@@ -594,14 +666,70 @@ export function GameDetailsPanel({
         <>
           <form className="panel-form panel-form-stacked" onSubmit={saveChanges} noValidate>
             <h3 className="game-card-title">Edit game</h3>
-            <input className="auth-input" value={form.title} onChange={(event) => { setForm({ ...form, title: event.target.value }); if (editErrors.title) setEditErrors((prev) => ({ ...prev, title: "" })); }} aria-label="Game title" />
+
+            <label className="panel-label" htmlFor="edit-game-title">Title</label>
+            <input
+              id="edit-game-title"
+              className="auth-input"
+              placeholder="Enter match title"
+              value={form.title}
+              onChange={(event) => {
+                setForm({ ...form, title: event.target.value });
+                if (editErrors.title) setEditErrors((prev) => ({ ...prev, title: "" }));
+                if (editSaveSuccess) setEditSaveSuccess("");
+                if (editSaveError) setEditSaveError("");
+              }}
+            />
             <FieldError message={editErrors.title} />
-            <input className="auth-input" value={form.venue_name} onChange={(event) => { setForm({ ...form, venue_name: event.target.value }); if (editErrors.venue_name) setEditErrors((prev) => ({ ...prev, venue_name: "" })); }} aria-label="Venue name" />
+
+            <label className="panel-label" htmlFor="edit-game-venue">Place / Venue Name</label>
+            <input
+              id="edit-game-venue"
+              className="auth-input"
+              placeholder="Enter venue or court name"
+              value={form.venue_name}
+              onChange={(event) => {
+                setForm({ ...form, venue_name: event.target.value });
+                if (editErrors.venue_name) setEditErrors((prev) => ({ ...prev, venue_name: "" }));
+                if (editSaveSuccess) setEditSaveSuccess("");
+                if (editSaveError) setEditSaveError("");
+              }}
+            />
             <FieldError message={editErrors.venue_name} />
-            <input className="auth-input" value={form.address} onChange={(event) => { setForm({ ...form, address: event.target.value }); if (editErrors.address) setEditErrors((prev) => ({ ...prev, address: "" })); }} aria-label="Address" />
+
+            <label className="panel-label" htmlFor="edit-game-address">Address</label>
+            <input
+              id="edit-game-address"
+              className="auth-input"
+              placeholder="Enter venue address"
+              value={form.address}
+              onChange={(event) => {
+                setForm({ ...form, address: event.target.value });
+                if (editErrors.address) setEditErrors((prev) => ({ ...prev, address: "" }));
+                if (editSaveSuccess) setEditSaveSuccess("");
+                if (editSaveError) setEditSaveError("");
+              }}
+            />
             <FieldError message={editErrors.address} />
-            <textarea className="auth-input" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} aria-label="Description" />
-            <button type="submit" className="btn-primary" disabled={saving}>Save changes</button>
+
+            <label className="panel-label" htmlFor="edit-game-description">Description</label>
+            <textarea
+              id="edit-game-description"
+              className="auth-input"
+              placeholder="Match description, rules, or equipment notes (optional)"
+              value={form.description}
+              onChange={(event) => {
+                setForm({ ...form, description: event.target.value });
+                if (editSaveSuccess) setEditSaveSuccess("");
+                if (editSaveError) setEditSaveError("");
+              }}
+            />
+
+            {editSaveSuccess && <p className="panel-success" role="status">{editSaveSuccess}</p>}
+            {editSaveError && <p className="panel-error" role="alert">{editSaveError}</p>}
+            <button type="submit" className="btn-primary" disabled={saving}>
+              {saving ? "Saving..." : "Save changes"}
+            </button>
           </form>
           <div className="panel-actions">
             <button
