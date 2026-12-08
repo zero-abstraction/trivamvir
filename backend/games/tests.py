@@ -258,3 +258,70 @@ class GameRecommendationTests(TestCase):
         self.assertIn('8.6km Girls Match', titles_10km)
         self.assertIn('Girls Badminton Squad', titles_10km)
         self.assertNotIn('Far Noida Girls Match', titles_10km)
+
+
+class GameCancellationNotificationTests(TestCase):
+    def setUp(self):
+        from notifications.models import Notification
+        from participation.models import GameParticipation
+
+        self.Notification = Notification
+        self.GameParticipation = GameParticipation
+        self.host = User.objects.create_user(
+            email='cancel-host@example.com',
+            username='cancel_host',
+            password='test-password',
+        )
+        self.confirmed_player = User.objects.create_user(
+            email='confirmed@example.com',
+            username='confirmed_p',
+            password='test-password',
+        )
+        self.pending_player = User.objects.create_user(
+            email='pending@example.com',
+            username='pending_p',
+            password='test-password',
+        )
+        self.game = Game.objects.create(
+            host=self.host,
+            title='Friday Night Doubles',
+            sport='badminton',
+            venue_name='Sector 18 Court',
+            address='Noida',
+            date_time=timezone.now() + timezone.timedelta(days=1),
+            max_players=4,
+        )
+        GameParticipation.objects.create(
+            game=self.game,
+            player=self.confirmed_player,
+            status='confirmed',
+        )
+        GameParticipation.objects.create(
+            game=self.game,
+            player=self.pending_player,
+            status='pending',
+        )
+
+    def test_cancelling_game_notifies_every_participant_and_returns_message_to_host(self):
+        client = APIClient()
+        client.force_authenticate(self.host)
+
+        resp = client.patch(
+            f'/api/games/{self.game.id}/',
+            {'status': 'cancelled'},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data['status'], 'cancelled')
+        self.assertEqual(resp.data['notified_participants_count'], 2)
+        self.assertIn('cancelled successfully', resp.data['cancellation_message'].lower())
+
+        for recipient in (self.confirmed_player, self.pending_player, self.host):
+            self.assertTrue(
+                self.Notification.objects.filter(
+                    recipient=recipient,
+                    related_game=self.game,
+                    notification_type='game_cancelled',
+                ).exists(),
+                f'Expected game_cancelled notification for {recipient.username}',
+            )

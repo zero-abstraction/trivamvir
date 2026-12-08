@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from participation.models import GameParticipation
 from participation.views import is_game_admin
+from notifications.models import Notification
 from profiles.models import Profile
 from profiles.services import build_player_profile_payloads
 from safety.services import get_blocker_ids_for
@@ -46,6 +47,44 @@ class GameListCreateView(generics.ListCreateAPIView):
         serializer.save(host=self.request.user)
 
 
+def _notify_game_cancelled(game, cancelled_by, attach_related_game=True):
+    participant_ids = list(
+        GameParticipation.objects.filter(
+            game=game,
+            status__in=['confirmed', 'waitlisted', 'pending'],
+        )
+        .exclude(player_id=game.host_id)
+        .values_list('player_id', flat=True)
+        .distinct()
+    )
+    related = game if attach_related_game else None
+    notifications = [
+        Notification(
+            recipient_id=player_id,
+            title='Game cancelled',
+            message=f'"{game.title}" at {game.venue_name} was cancelled by {cancelled_by.username}.',
+            notification_type='game_cancelled',
+            related_game=related,
+        )
+        for player_id in participant_ids
+    ]
+    notifications.append(
+        Notification(
+            recipient=game.host,
+            title='Game cancelled',
+            message=(
+                f'You cancelled "{game.title}". '
+                f'Confirmation sent to {len(participant_ids)} '
+                f'{"participant" if len(participant_ids) == 1 else "participants"}.'
+            ),
+            notification_type='game_cancelled',
+            related_game=related,
+        )
+    )
+    Notification.objects.bulk_create(notifications)
+    return len(participant_ids)
+
+
 class GameDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     serializer_class = GameSerializer
@@ -66,7 +105,26 @@ class GameDetailView(generics.RetrieveUpdateDestroyAPIView):
                 "You can only edit games that you created."
             )
 
-        serializer.save()
+        previous_status = game.status
+        updated = serializer.save()
+        if previous_status != 'cancelled' and updated.status == 'cancelled':
+            self._cancellation_notified_count = _notify_game_cancelled(
+                updated, self.request.user, attach_related_game=True
+            )
+
+    def update(self, request, *args, **kwargs):
+        self._cancellation_notified_count = None
+        response = super().update(request, *args, **kwargs)
+        notified_count = self._cancellation_notified_count
+        if notified_count is not None:
+            game_title = response.data.get('title', 'Game')
+            response.data['notified_participants_count'] = notified_count
+            response.data['cancellation_message'] = (
+                f'Game "{game_title}" cancelled successfully. '
+                f'Confirmation sent to {notified_count} '
+                f'{"participant" if notified_count == 1 else "participants"} in the match.'
+            )
+        return response
 
     def perform_destroy(self, instance):
         if instance.host != self.request.user:
@@ -74,6 +132,8 @@ class GameDetailView(generics.RetrieveUpdateDestroyAPIView):
                 "You can only delete games that you created."
             )
 
+        if instance.status != 'cancelled':
+            _notify_game_cancelled(instance, self.request.user, attach_related_game=False)
         instance.delete()
 
 

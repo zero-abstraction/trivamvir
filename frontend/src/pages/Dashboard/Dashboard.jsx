@@ -457,13 +457,14 @@ function Dashboard({ initialTab = "discover" }) {
 
   const sourceGames = genderFilter === "females_only" ? femalesOnlyGames : games;
   const filteredGames = sourceGames.filter((game) => {
+    const isOpen = game.status === "open";
     const matchesSport = selectedSport === "All" || game.sport === selectedSport.toLowerCase();
     const matchesSearch =
       !searchQuery ||
       game.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       game.venue_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       game.sport.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSport && matchesSearch;
+    return isOpen && matchesSport && matchesSearch;
   });
   const allGames = [
     ...games,
@@ -677,6 +678,9 @@ function Dashboard({ initialTab = "discover" }) {
                   ? { ...participation, game_details: updated }
                   : participation
               )));
+              if (updated.status === "cancelled" && updated.cancellation_message) {
+                setDataSuccess(updated.cancellation_message);
+              }
             }}
           />
         )}

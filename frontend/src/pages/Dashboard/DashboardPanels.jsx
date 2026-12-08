@@ -117,6 +117,7 @@ export function GameDetailsPanel({
   const [respondingId, setRespondingId] = useState(null);
   const [requestFeedback, setRequestFeedback] = useState("");
   const [error, setError] = useState("");
+  const [gameUpdateSuccess, setGameUpdateSuccess] = useState("");
   const [ratingSuccess, setRatingSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -180,6 +181,7 @@ export function GameDetailsPanel({
   const updateGame = async (updates) => {
     setSaving(true);
     setError("");
+    setGameUpdateSuccess("");
     try {
       const updated = await api(`/api/games/${game.id}/`, {
         method: "PATCH",
@@ -187,6 +189,16 @@ export function GameDetailsPanel({
       });
       onChanged(updated);
       setForm((current) => ({ ...current, ...updates }));
+      if (updates.status === "cancelled") {
+        setGameUpdateSuccess(
+          updated.cancellation_message ||
+            `Game "${updated.title}" cancelled successfully. All participants in the match have been notified.`
+        );
+      } else if (updates.status === "completed") {
+        setGameUpdateSuccess("Game marked as completed.");
+      } else {
+        setGameUpdateSuccess("Game details updated.");
+      }
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -411,11 +423,17 @@ export function GameDetailsPanel({
   return (
     <section className="dashboard-panel">
       <button className="btn-secondary panel-back" onClick={onBack}>Back to games</button>
+      {gameUpdateSuccess && <p className="panel-success" role="status">{gameUpdateSuccess}</p>}
       <div className="game-card">
         <div className="game-card-top">
           <span className="sport-tag">{game.sport}</span>
           <span className="level-badge">{game.status}</span>
         </div>
+        {game.status === "cancelled" && !gameUpdateSuccess && (
+          <p className="panel-error" style={{ marginBottom: 10 }}>
+            This match was cancelled by the matchmaker.
+          </p>
+        )}
         <h2 className="game-card-title">{game.title}</h2>
         <p className="panel-copy">{formatDate(game.date_time)} · {game.venue_name}, {game.address}</p>
         <p className="panel-copy">{game.description || "No game description."}</p>
