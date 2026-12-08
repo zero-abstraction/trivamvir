@@ -8,6 +8,7 @@ class Notification(models.Model):
     NOTIFICATION_TYPES = [
         ('game_joined', 'Game Joined'),
         ('game_cancelled', 'Game Cancelled'),
+        ('game_completed', 'Game Completed'),
         ('waitlist_promoted', 'Waitlist Promoted'),
         ('game_reminder', 'Game Reminder'),
         ('game_updated', 'Game Updated'),

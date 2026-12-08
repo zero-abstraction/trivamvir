@@ -130,6 +130,7 @@ function Dashboard({ initialTab = "discover" }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [games, setGames] = useState([]);
+  const [myHostedGames, setMyHostedGames] = useState([]);
   const [recommendedGames, setRecommendedGames] = useState([]);
   const [femalesOnlyGames, setFemalesOnlyGames] = useState([]);
   const [userCoords, setUserCoords] = useState({ lat: 28.6139, lng: 77.209 });
@@ -177,11 +178,12 @@ function Dashboard({ initialTab = "discover" }) {
       api("/api/users/me/"),
       api("/api/profiles/me/"),
       api("/api/games/"),
+      api("/api/games/my/").catch(() => []),
       api("/api/venues/"),
       api("/api/participation/my/"),
       api("/api/sports/").catch(() => []),
     ])
-      .then(([account, profileData, gamesData, venuesData, participationsData, sportsData]) => {
+      .then(([account, profileData, gamesData, hostedData, venuesData, participationsData, sportsData]) => {
         if (cancelled) return;
         if (profileNeedsOnboarding(profileData)) {
           navigate("/onboarding", { replace: true });
@@ -190,6 +192,7 @@ function Dashboard({ initialTab = "discover" }) {
         setUser(account);
         setProfile(profileData);
         setGames(listFrom(gamesData));
+        setMyHostedGames(listFrom(hostedData));
         setVenues(listFrom(venuesData));
         setParticipations(listFrom(participationsData));
         setSports(listFrom(sportsData));
@@ -310,12 +313,14 @@ function Dashboard({ initialTab = "discover" }) {
   }, [activeTab, showProfileModal]);
 
   const refreshLists = async () => {
-    const [gamesData, participationData, venuesData] = await Promise.all([
+    const [gamesData, hostedData, participationData, venuesData] = await Promise.all([
       api("/api/games/"),
+      api("/api/games/my/").catch(() => []),
       api("/api/participation/my/"),
       api("/api/venues/"),
     ]);
     setGames(listFrom(gamesData));
+    setMyHostedGames(listFrom(hostedData));
     setParticipations(listFrom(participationData));
     setVenues(listFrom(venuesData));
   };
@@ -445,6 +450,7 @@ function Dashboard({ initialTab = "discover" }) {
         },
       });
       setGames((current) => [created, ...current]);
+      setMyHostedGames((current) => [created, ...current]);
       setShowCreateModal(false);
       setActiveTab("discover");
       setNewGame(createInitialNewGame());
@@ -468,9 +474,15 @@ function Dashboard({ initialTab = "discover" }) {
   });
   const allGames = [
     ...games,
+    ...myHostedGames.filter((game) => game && !games.some((item) => item.id === game.id)),
     ...participations
       .map((participation) => participation.game_details)
-      .filter((game) => game && !games.some((item) => item.id === game.id)),
+      .filter(
+        (game) =>
+          game &&
+          !games.some((item) => item.id === game.id) &&
+          !myHostedGames.some((item) => item.id === game.id)
+      ),
   ];
   const selectedGame = allGames.find((game) => game.id === selectedGameId);
 
@@ -671,6 +683,9 @@ function Dashboard({ initialTab = "discover" }) {
             onMembershipChanged={refreshLists}
             onChanged={(updated) => {
               setGames((current) => current.map((game) => (
+                game.id === updated.id ? updated : game
+              )));
+              setMyHostedGames((current) => current.map((game) => (
                 game.id === updated.id ? updated : game
               )));
               setParticipations((current) => current.map((participation) => (
@@ -909,8 +924,9 @@ function Dashboard({ initialTab = "discover" }) {
 
         {!selectedGame && activeTab === "mygames" && !loading && (
           <MyGamesPanel
-            hostedGames={allGames.filter((g) => g.host === user?.id)}
+            hostedGames={myHostedGames}
             participations={participations}
+            currentUserId={user?.id}
             onLeave={handleLeaveGame}
             onSelect={(game) => setSelectedGameId(game.id)}
           />
@@ -1064,6 +1080,7 @@ function Dashboard({ initialTab = "discover" }) {
         )}
         {!selectedGame && activeTab === "notifications" && !loading && (
           <NotificationsPanel
+            currentUserId={user?.id}
             onBack={() => setActiveTab("profile")}
             onOpenGame={openGameFromNotification}
           />

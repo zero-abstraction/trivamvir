@@ -325,3 +325,38 @@ class GameCancellationNotificationTests(TestCase):
                 ).exists(),
                 f'Expected game_cancelled notification for {recipient.username}',
             )
+
+    def test_completing_game_notifies_confirmed_players_and_shows_in_my_games(self):
+        client = APIClient()
+        client.force_authenticate(self.host)
+
+        resp = client.patch(
+            f'/api/games/{self.game.id}/',
+            {'status': 'completed'},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data['status'], 'completed')
+
+        # Confirmed player and host get game_completed notification; pending player does not
+        for recipient in (self.confirmed_player, self.host):
+            self.assertTrue(
+                self.Notification.objects.filter(
+                    recipient=recipient,
+                    related_game=self.game,
+                    notification_type='game_completed',
+                ).exists(),
+            )
+        self.assertFalse(
+            self.Notification.objects.filter(
+                recipient=self.pending_player,
+                related_game=self.game,
+                notification_type='game_completed',
+            ).exists(),
+        )
+
+        # Completed hosted game remains visible under /api/games/my/
+        my_games = client.get('/api/games/my/').data
+        match = next((g for g in my_games if g['id'] == self.game.id), None)
+        self.assertIsNotNone(match)
+        self.assertEqual(match['status'], 'completed')

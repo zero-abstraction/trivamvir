@@ -482,3 +482,9 @@ html[data-theme="light"] .player-kebab-item:hover:not(:disabled) {
 html[data-theme="light"] .player-kebab-item.danger {
   color: #b91c1c;
 }
+
+html[data-theme="light"] .status-completed-badge {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #22c55e;
+}

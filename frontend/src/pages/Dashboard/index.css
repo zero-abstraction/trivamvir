@@ -1677,3 +1677,20 @@
   color: #71717a;
   cursor: default;
 }
+
+.status-completed-badge {
+  background: #142a1b;
+  color: #4ade80;
+  border: 1px solid #22c55e;
+  font-weight: 600;
+}
+
+.card-rating-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.card-rating-actions > button {
+  flex: 1;
+}

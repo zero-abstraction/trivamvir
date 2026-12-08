@@ -8,7 +8,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import generics
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -45,6 +45,48 @@ class GameListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         serializer.save(host=self.request.user)
+
+
+class MyHostedGamesView(generics.ListAPIView):
+    """Return all games hosted by the current user (including completed and cancelled)."""
+
+    serializer_class = GameSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return (
+            Game.objects.filter(host=self.request.user)
+            .select_related('host')
+            .order_by('-date_time')
+        )
+
+
+def _notify_game_completed(game):
+    confirmed_player_ids = list(
+        GameParticipation.objects.filter(
+            game=game,
+            status='confirmed',
+        )
+        .exclude(player_id=game.host_id)
+        .values_list('player_id', flat=True)
+        .distinct()
+    )
+    recipient_ids = [game.host_id, *confirmed_player_ids]
+    notifications = [
+        Notification(
+            recipient_id=uid,
+            title='Match completed — rate players & venue',
+            message=(
+                f'"{game.title}" at {game.venue_name} has finished! '
+                'Tap to rate the players and the venue.'
+            ),
+            notification_type='game_completed',
+            related_game=game,
+        )
+        for uid in recipient_ids
+    ]
+    Notification.objects.bulk_create(notifications)
+    return len(recipient_ids)
 
 
 def _notify_game_cancelled(game, cancelled_by, attach_related_game=True):
@@ -111,9 +153,12 @@ class GameDetailView(generics.RetrieveUpdateDestroyAPIView):
             self._cancellation_notified_count = _notify_game_cancelled(
                 updated, self.request.user, attach_related_game=True
             )
+        elif previous_status != 'completed' and updated.status == 'completed':
+            self._completion_notified_count = _notify_game_completed(updated)
 
     def update(self, request, *args, **kwargs):
         self._cancellation_notified_count = None
+        self._completion_notified_count = None
         response = super().update(request, *args, **kwargs)
         notified_count = self._cancellation_notified_count
         if notified_count is not None:
@@ -124,6 +169,8 @@ class GameDetailView(generics.RetrieveUpdateDestroyAPIView):
                 f'Confirmation sent to {notified_count} '
                 f'{"participant" if notified_count == 1 else "participants"} in the match.'
             )
+        if self._completion_notified_count is not None:
+            response.data['completion_notified_count'] = self._completion_notified_count
         return response
 
     def perform_destroy(self, instance):

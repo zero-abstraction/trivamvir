@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { API_BASE, api } from "../../api";
+import { RatePlayersModal, RateVenueModal } from "../../components/MatchRatingModals";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 
 const LocationPicker = lazy(() => import("../../components/LocationPicker"));
@@ -36,10 +37,12 @@ function formatRelativeTime(value) {
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export function NotificationsPanel({ onBack, onOpenGame }) {
+export function NotificationsPanel({ currentUserId, onBack, onOpenGame }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [markingAll, setMarkingAll] = useState(false);
+  const [ratingPlayersTarget, setRatingPlayersTarget] = useState(null);
+  const [ratingVenueTarget, setRatingVenueTarget] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -63,18 +66,21 @@ export function NotificationsPanel({ onBack, onOpenGame }) {
     };
   }, []);
 
-  const markRead = async (item) => {
-    if (!item.is_read) {
-      setError("");
-      try {
-        const updated = await api(`/api/notifications/${item.id}/read/`, { method: "PATCH" });
-        setNotifications((current) => current.map((notice) => (
-          notice.id === item.id ? updated : notice
-        )));
-      } catch (requestError) {
-        setError(requestError.message);
-      }
+  const markNotificationOnlyRead = async (item) => {
+    if (item.is_read) return;
+    setError("");
+    try {
+      const updated = await api(`/api/notifications/${item.id}/read/`, { method: "PATCH" });
+      setNotifications((current) => current.map((notice) => (
+        notice.id === item.id ? updated : notice
+      )));
+    } catch (requestError) {
+      setError(requestError.message);
     }
+  };
+
+  const markRead = async (item) => {
+    await markNotificationOnlyRead(item);
     if (item.related_game && onOpenGame) {
       onOpenGame(item.related_game);
     }
@@ -124,13 +130,26 @@ export function NotificationsPanel({ onBack, onOpenGame }) {
       )}
       <div className="notifications-list">
         {notifications.map((item) => {
-          const isHighlight = item.notification_type === "game_cancelled" || !item.is_read;
+          const isHighlight =
+            item.notification_type === "game_cancelled" ||
+            item.notification_type === "game_completed" ||
+            !item.is_read;
+          const isCompletedMatch =
+            item.notification_type === "game_completed" && Boolean(item.related_game);
+
           return (
-            <button
-              type="button"
+            <div
+              role="button"
+              tabIndex={0}
               key={item.id}
               className={`notification-card ${item.is_read ? "read" : ""}`}
               onClick={() => markRead(item)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  markRead(item);
+                }
+              }}
             >
               <div className="notification-card-top">
                 <strong
@@ -144,14 +163,65 @@ export function NotificationsPanel({ onBack, onOpenGame }) {
                 </span>
               </div>
               <div className="notification-card-body">{item.message}</div>
+              {isCompletedMatch && (
+                <div className="card-rating-actions" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ minHeight: 36, padding: "6px 12px" }}
+                    onClick={() => {
+                      markNotificationOnlyRead(item);
+                      setRatingPlayersTarget({
+                        gameId: item.related_game,
+                        gameTitle: item.related_game_title || "Completed Match",
+                      });
+                    }}
+                  >
+                    Rate players
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ minHeight: 36, padding: "6px 12px" }}
+                    onClick={() => {
+                      markNotificationOnlyRead(item);
+                      setRatingVenueTarget({
+                        gameId: item.related_game,
+                        gameTitle: item.related_game_title || "Completed Match",
+                        venueName: item.related_game_venue || "",
+                      });
+                    }}
+                  >
+                    Rate venue
+                  </button>
+                </div>
+              )}
               {item.related_game && (
                 <div className="notification-card-link">View game details →</div>
               )}
-            </button>
+            </div>
           );
         })}
       </div>
       {error && <p className="panel-error" role="alert">{error}</p>}
+
+      {ratingPlayersTarget && (
+        <RatePlayersModal
+          gameId={ratingPlayersTarget.gameId}
+          gameTitle={ratingPlayersTarget.gameTitle}
+          currentUserId={currentUserId}
+          onClose={() => setRatingPlayersTarget(null)}
+        />
+      )}
+
+      {ratingVenueTarget && (
+        <RateVenueModal
+          gameId={ratingVenueTarget.gameId}
+          gameTitle={ratingVenueTarget.gameTitle}
+          venueName={ratingVenueTarget.venueName}
+          onClose={() => setRatingVenueTarget(null)}
+        />
+      )}
     </section>
   );
 }

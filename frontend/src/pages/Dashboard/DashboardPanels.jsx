@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, getChatWebSocketUrl } from "../../api";
+import { RatePlayersModal, RateVenueModal } from "../../components/MatchRatingModals";
 import PlayerProfileModal from "../../components/PlayerProfileModal";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 
@@ -13,7 +14,15 @@ function formatDate(value) {
   });
 }
 
-export function MyGamesPanel({ hostedGames = [], participations, onLeave, onSelect }) {
+export function MyGamesPanel({
+  hostedGames = [],
+  participations,
+  currentUserId,
+  onLeave,
+  onSelect,
+}) {
+  const [ratingPlayersGame, setRatingPlayersGame] = useState(null);
+  const [ratingVenueGame, setRatingVenueGame] = useState(null);
   const hostedIds = new Set(hostedGames.map((g) => g.id));
   const joinedParticipations = participations.filter(
     (p) => p.game_details && !hostedIds.has(p.game_details.id)
@@ -27,36 +36,69 @@ export function MyGamesPanel({ hostedGames = [], participations, onLeave, onSele
     <section className="dashboard-panel">
       <h2 className="section-title">My Games</h2>
       <div className="games-list">
-        {hostedGames.map((game) => (
-          <article className="game-card" key={`hosted-${game.id}`}>
-            <div className="game-card-top">
-              <span className="sport-tag">{game.sport}</span>
-              <span className="level-badge">Host · {game.status}</span>
-            </div>
-            <h3 className="game-card-title">{game.title}</h3>
-            <div className="game-card-details">
-              <div>{formatDate(game.date_time)}</div>
-              <div>{game.venue_name} · {game.address}</div>
-              <div>{game.confirmed_players || 1}/{game.max_players} players</div>
-            </div>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => onSelect(game)}
-            >
-              Manage game
-            </button>
-          </article>
-        ))}
+        {hostedGames.map((game) => {
+          const isCompleted = game.status === "completed";
+          return (
+            <article className="game-card" key={`hosted-${game.id}`}>
+              <div className="game-card-top">
+                <span className="sport-tag">{game.sport}</span>
+                <span className={`level-badge ${isCompleted ? "status-completed-badge" : ""}`}>
+                  Host · {game.status}
+                </span>
+              </div>
+              <h3 className="game-card-title">{game.title}</h3>
+              <div className="game-card-details">
+                <div>{formatDate(game.date_time)}</div>
+                <div>{game.venue_name} · {game.address}</div>
+                <div>{game.confirmed_players || 1}/{game.max_players} players</div>
+              </div>
+              {isCompleted && (
+                <div className="card-rating-actions" style={{ marginBottom: 10 }}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => setRatingPlayersGame(game)}
+                  >
+                    Rate players
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setRatingVenueGame(game)}
+                  >
+                    Rate venue
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => onSelect(game)}
+              >
+                Manage game
+              </button>
+            </article>
+          );
+        })}
         {joinedParticipations.map((participation) => {
           const game = participation.game_details;
           if (!game) return null;
+          const isCompleted = game.status === "completed";
+          const displayStatus = isCompleted
+            ? "completed"
+            : game.status === "cancelled"
+              ? "cancelled"
+              : participation.status === "pending"
+                ? "Pending approval"
+                : participation.status;
+          const canRateCompleted = isCompleted && participation.status === "confirmed";
+
           return (
             <article className="game-card" key={participation.id}>
               <div className="game-card-top">
                 <span className="sport-tag">{game.sport}</span>
-                <span className="level-badge">
-                  {participation.status === "pending" ? "Pending approval" : participation.status}
+                <span className={`level-badge ${isCompleted ? "status-completed-badge" : ""}`}>
+                  {displayStatus}
                 </span>
               </div>
               <h3 className="game-card-title">{game.title}</h3>
@@ -64,6 +106,24 @@ export function MyGamesPanel({ hostedGames = [], participations, onLeave, onSele
                 <div>{formatDate(game.date_time)}</div>
                 <div>{game.venue_name} · {game.address}</div>
               </div>
+              {canRateCompleted && (
+                <div className="card-rating-actions" style={{ marginBottom: 10 }}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => setRatingPlayersGame(game)}
+                  >
+                    Rate players
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setRatingVenueGame(game)}
+                  >
+                    Rate venue
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 className="btn-secondary"
@@ -71,19 +131,41 @@ export function MyGamesPanel({ hostedGames = [], participations, onLeave, onSele
               >
                 Game details
               </button>
-              {participation.status !== "cancelled" && participation.status !== "rejected" && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => onLeave(game.id)}
-                >
-                  {participation.status === "pending" ? "Cancel request" : "Leave game"}
-                </button>
-              )}
+              {game.status === "open" &&
+                participation.status !== "cancelled" &&
+                participation.status !== "rejected" && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ marginTop: 8 }}
+                    onClick={() => onLeave(game.id)}
+                  >
+                    {participation.status === "pending" ? "Cancel request" : "Leave game"}
+                  </button>
+                )}
             </article>
           );
         })}
       </div>
+
+      {ratingPlayersGame && (
+        <RatePlayersModal
+          gameId={ratingPlayersGame.id}
+          gameTitle={ratingPlayersGame.title}
+          currentUserId={currentUserId}
+          onClose={() => setRatingPlayersGame(null)}
+        />
+      )}
+
+      {ratingVenueGame && (
+        <RateVenueModal
+          gameId={ratingVenueGame.id}
+          gameTitle={ratingVenueGame.title}
+          venueName={ratingVenueGame.venue_name}
+          address={ratingVenueGame.address}
+          onClose={() => setRatingVenueGame(null)}
+        />
+      )}
     </section>
   );
 }
@@ -104,6 +186,7 @@ export function GameDetailsPanel({
   const [isCurrentUserAdmin, setIsCurrentUserAdmin] = useState(game.host === currentUserId);
   const [loadingPlayers, setLoadingPlayers] = useState(true);
   const [inspectingPlayer, setInspectingPlayer] = useState(null);
+  const [showRateVenueModal, setShowRateVenueModal] = useState(false);
   const [openMenuPlayerId, setOpenMenuPlayerId] = useState(null);
   const [adminActionBusy, setAdminActionBusy] = useState(false);
   const [adminActionSuccess, setAdminActionSuccess] = useState("");
@@ -495,6 +578,15 @@ export function GameDetailsPanel({
               Open chat
             </button>
           )}
+          {canRatePlayers && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setShowRateVenueModal(true)}
+            >
+              Rate venue
+            </button>
+          )}
         </div>
       </div>
 
@@ -781,6 +873,16 @@ export function GameDetailsPanel({
         <PlayerProfileModal
           player={inspectingPlayer}
           onClose={() => setInspectingPlayer(null)}
+        />
+      )}
+
+      {showRateVenueModal && (
+        <RateVenueModal
+          gameId={game.id}
+          gameTitle={game.title}
+          venueName={game.venue_name}
+          address={game.address}
+          onClose={() => setShowRateVenueModal(false)}
         />
       )}
 
