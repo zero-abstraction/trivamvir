@@ -376,3 +376,45 @@ html[data-theme="light"] .portal-row-flush {
   margin-top: 4px;
   margin-bottom: 10px;
 }
+
+html[data-theme="light"] .player-display-name,
+html[data-theme="light"] .rating-big-number,
+html[data-theme="light"] .rating-reviewer-name {
+  color: #111827;
+}
+
+html[data-theme="light"] .host-preview-btn,
+html[data-theme="light"] .player-review-snippet,
+html[data-theme="light"] .rating-summary-card,
+html[data-theme="light"] .rating-review-card {
+  background: #f8f9fa;
+  color: #111827;
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .player-roster-bio,
+html[data-theme="light"] .rating-review-comment,
+html[data-theme="light"] .rating-game-context {
+  color: #374151;
+}
+
+html[data-theme="light"] .rating-bar-track {
+  background: #e5e7eb;
+}
+
+html[data-theme="light"] .player-rating-pill {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+html[data-theme="light"] .level-badge {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+html[data-theme="light"] .level-badge.verified-badge {
+  background: #fff3eb;
+  color: #c2410c;
+  border: 1px solid #ff6500;
+}

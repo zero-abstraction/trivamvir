@@ -212,6 +212,14 @@ export default function GamesMap({
                       <div>
                         👥 {game.confirmed_players || 1}/{game.max_players} · {game.skill_level}
                       </div>
+                      {game.host_summary && (
+                        <div>
+                          👤 Host: {game.host_summary.full_name || game.host_summary.username}
+                          {game.host_summary.average_rating !== null && game.host_summary.average_rating !== undefined
+                            ? ` · ★ ${Number(game.host_summary.average_rating).toFixed(1)} (${game.host_summary.ratings_count})`
+                            : " · New"}
+                        </div>
+                      )}
                     </div>
                     <div className="games-map-popup-actions">
                       {onJoinGame && (
@@ -236,7 +244,7 @@ export default function GamesMap({
                           className="games-map-popup-btn secondary"
                           onClick={() => onSelectGame(game.id)}
                         >
-                          Details
+                          Players & Details
                         </button>
                       )}
                     </div>

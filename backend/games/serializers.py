@@ -1,15 +1,66 @@
 
+from django.db.models import Avg, Count
 from rest_framework import serializers
 from django.utils import timezone
 
 from participation.models import GameParticipation
+from profiles.models import Profile
+from ratings.models import PlayerRating
+from verification.models import UserVerification
 
 from .models import Game
+
+
+def _build_host_summaries(host_ids):
+    if not host_ids:
+        return {}
+    profiles = {
+        p.user_id: p
+        for p in Profile.objects.filter(user_id__in=host_ids).select_related('user')
+    }
+    verifications = {
+        v.user_id: v
+        for v in UserVerification.objects.filter(user_id__in=host_ids)
+    }
+    rating_stats = {
+        row['reviewed_player_id']: {
+            'average_rating': round(float(row['avg_rating']), 1) if row['avg_rating'] is not None else None,
+            'ratings_count': row['ratings_count'],
+        }
+        for row in (
+            PlayerRating.objects.filter(reviewed_player_id__in=host_ids)
+            .values('reviewed_player_id')
+            .annotate(avg_rating=Avg('rating'), ratings_count=Count('id'))
+        )
+    }
+    summaries = {}
+    for host_id in host_ids:
+        profile = profiles.get(host_id)
+        verification = verifications.get(host_id)
+        stats = rating_stats.get(host_id, {'average_rating': None, 'ratings_count': 0})
+        is_public = profile.is_profile_public if profile else True
+        summaries[host_id] = {
+            'profile': profile,
+            'is_verified_extra': bool(verification and verification.is_verified),
+            'is_public': is_public,
+            'average_rating': stats['average_rating'],
+            'ratings_count': stats['ratings_count'],
+        }
+    return summaries
+
+
+class GameListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        games = list(data)
+        host_ids = {g.host_id for g in games if g.host_id}
+        self.child._prefetched_host_summaries = _build_host_summaries(host_ids)
+        return super().to_representation(games)
 
 
 class GameSerializer(serializers.ModelSerializer):
     confirmed_players = serializers.SerializerMethodField()
     is_joined = serializers.SerializerMethodField()
+    host_summary = serializers.SerializerMethodField()
     address_text = serializers.CharField(source='address', read_only=True)
     latitude = serializers.FloatField(
         required=False,
@@ -27,10 +78,12 @@ class GameSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Game
+        list_serializer_class = GameListSerializer
 
         fields = [
             'id',
             'host',
+            'host_summary',
             'title',
             'sport',
             'description',
@@ -54,6 +107,7 @@ class GameSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'host',
+            'host_summary',
             'address_text',
             'distance_km',
             'created_at',
@@ -119,3 +173,30 @@ class GameSerializer(serializers.ModelSerializer):
             player=user,
             status__in=['confirmed', 'waitlisted'],
         ).exists()
+
+    def get_host_summary(self, game):
+        host = game.host
+        if not host:
+            return None
+        prefetched = getattr(self, '_prefetched_host_summaries', None)
+        if prefetched and game.host_id in prefetched:
+            meta = prefetched[game.host_id]
+        else:
+            meta = _build_host_summaries({game.host_id}).get(game.host_id, {})
+
+        profile = meta.get('profile')
+        is_public = meta.get('is_public', True)
+        full_name = (
+            profile.full_name.strip()
+            if profile and profile.full_name and profile.full_name.strip()
+            else f"{host.first_name} {host.last_name}".strip() or host.username
+        )
+        return {
+            'id': host.id,
+            'username': host.username,
+            'full_name': full_name,
+            'profile_picture': profile.profile_picture if (profile and is_public) else '',
+            'is_verified': bool(host.is_verified or meta.get('is_verified_extra')),
+            'average_rating': meta.get('average_rating'),
+            'ratings_count': meta.get('ratings_count', 0),
+        }

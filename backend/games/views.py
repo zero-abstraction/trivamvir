@@ -2,15 +2,19 @@
 from math import atan2, cos, radians, sin, sqrt
 
 from django.db import connection
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import generics
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from participation.models import GameParticipation
 from profiles.models import Profile
+from profiles.services import build_player_profile_payloads
 
 from .models import Game, make_postgis_point_params
 from .serializers import GameSerializer
@@ -287,3 +291,44 @@ class RecommendedGamesView(NearbyGamesView):
 
         scored.sort(key=lambda item: (-item[0], item[1], item[2]))
         return [item[3] for item in scored]
+
+
+class GamePlayersView(APIView):
+    """Return the host and confirmed players in a game along with their profiles and ratings."""
+
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    def get(self, request, pk):
+        game = get_object_or_404(Game.objects.select_related('host'), pk=pk)
+        participations = list(
+            GameParticipation.objects.filter(game=game, status='confirmed')
+            .select_related('player')
+            .order_by('joined_at')
+        )
+
+        users = [game.host]
+        seen_ids = {game.host_id}
+        role_by_user_id = {game.host_id: 'host'}
+        joined_at_by_user_id = {game.host_id: game.created_at}
+
+        for participation in participations:
+            if participation.player_id in seen_ids:
+                continue
+            seen_ids.add(participation.player_id)
+            users.append(participation.player)
+            role_by_user_id[participation.player_id] = 'player'
+            joined_at_by_user_id[participation.player_id] = participation.joined_at
+
+        players_payload = build_player_profile_payloads(
+            users,
+            viewer=request.user,
+            role_by_user_id=role_by_user_id,
+            joined_at_by_user_id=joined_at_by_user_id,
+            ratings_limit=10,
+        )
+        return Response({
+            'game_id': game.id,
+            'confirmed_players': len(players_payload),
+            'max_players': game.max_players,
+            'players': players_payload,
+        })

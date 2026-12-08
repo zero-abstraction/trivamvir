@@ -1185,3 +1185,288 @@
   color: #FF6500;
   border-color: #FF6500;
 }
+
+.host-preview-btn {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #141414;
+  border: 1px solid #292929;
+  color: #e5e5e5;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.host-preview-btn:hover {
+  border-color: #FF6500;
+  color: #FFFFFF;
+}
+
+.roster-section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.player-roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.player-roster-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.player-roster-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.player-roster-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.player-avatar-sm,
+.player-avatar-xs {
+  flex: none;
+  border-radius: 50%;
+  background: #141414;
+  border: 2px solid #FF6500;
+  color: #FF6500;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.player-avatar-sm {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+}
+
+.player-avatar-xs {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+  border-width: 1.5px;
+}
+
+.player-avatar-sm img,
+.player-avatar-xs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.player-roster-names {
+  min-width: 0;
+}
+
+.player-name-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.player-display-name {
+  font-size: 15px;
+  color: #FFFFFF;
+}
+
+.player-rating-pill {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 184, 0, 0.12);
+  border: 1px solid rgba(255, 184, 0, 0.45);
+  color: #FFB800;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.player-roster-bio {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #D4D4D4;
+}
+
+.player-sports-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.player-review-snippet {
+  background: #121214;
+  border: 1px solid #242429;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #D4D4D4;
+}
+
+.player-roster-actions {
+  display: flex;
+}
+
+.player-roster-actions .btn-secondary {
+  width: 100%;
+}
+
+.player-modal-top-bar {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.player-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.player-ratings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rating-summary-card {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  background: #0A0A0A;
+  border: 1px solid #292929;
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.rating-summary-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 104px;
+  text-align: center;
+  gap: 4px;
+}
+
+.rating-big-number {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1;
+}
+
+.rating-stars-gold {
+  color: #FFB800;
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+
+.rating-bars {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rating-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #A3A3A3;
+}
+
+.rating-bar-label {
+  width: 24px;
+  flex: none;
+}
+
+.rating-bar-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: #1f1f23;
+  overflow: hidden;
+}
+
+.rating-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #FFB800;
+}
+
+.rating-bar-count {
+  width: 18px;
+  text-align: right;
+  flex: none;
+}
+
+.player-reviews-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rating-review-card {
+  background: #0A0A0A;
+  border: 1px solid #292929;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rating-review-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.rating-reviewer-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rating-reviewer-name {
+  font-size: 13px;
+  color: #FFFFFF;
+}
+
+.rating-game-context {
+  font-size: 12px;
+  color: #A3A3A3;
+}
+
+.rating-review-comment {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #E5E5E5;
+}

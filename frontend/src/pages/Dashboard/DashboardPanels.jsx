@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, getChatWebSocketUrl } from "../../api";
+import PlayerProfileModal from "../../components/PlayerProfileModal";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 
 const LocationMap = lazy(() => import("../../components/LocationMap"));
@@ -95,8 +96,12 @@ export function GameDetailsPanel({
   onBack,
   onChanged,
 }) {
-  const [participants, setParticipants] = useState([]);
+  const [players, setPlayers] = useState([]);
+  const [loadingPlayers, setLoadingPlayers] = useState(true);
+  const [inspectingPlayer, setInspectingPlayer] = useState(null);
+  const [ratingsRefreshKey, setRatingsRefreshKey] = useState(0);
   const [error, setError] = useState("");
+  const [ratingSuccess, setRatingSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   const [joining, setJoining] = useState(false);
   const [form, setForm] = useState({
@@ -107,18 +112,34 @@ export function GameDetailsPanel({
   });
 
   useEffect(() => {
+    setForm({
+      title: game.title,
+      venue_name: game.venue_name,
+      address: game.address,
+      description: game.description || "",
+    });
+  }, [game.id, game.title, game.venue_name, game.address, game.description]);
+
+  useEffect(() => {
     let cancelled = false;
-    api(`/api/participation/${game.id}/participants/`)
+    setLoadingPlayers(true);
+    setError("");
+    api(`/api/games/${game.id}/players/`)
       .then((data) => {
-        if (!cancelled) setParticipants(Array.isArray(data) ? data : data.results || []);
+        if (cancelled) return;
+        const list = Array.isArray(data) ? data : data?.players || data?.results || [];
+        setPlayers(list);
       })
       .catch((requestError) => {
         if (!cancelled) setError(requestError.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPlayers(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [game.id, game.is_joined, game.confirmed_players]);
+  }, [game.id, game.is_joined, game.confirmed_players, ratingsRefreshKey]);
 
   const updateGame = async (updates) => {
     setSaving(true);
@@ -154,22 +175,25 @@ export function GameDetailsPanel({
     await updateGame(form);
   };
 
-  const submitRating = async (participant, event) => {
+  const submitRating = async (player, event) => {
     event.preventDefault();
     const formElement = event.currentTarget;
     const formData = new FormData(formElement);
     setError("");
+    setRatingSuccess("");
     try {
       await api("/api/ratings/submit/", {
         method: "POST",
         body: {
           game: game.id,
-          reviewed_player: participant.player,
+          reviewed_player: player.id,
           rating: Number(formData.get("rating")),
           comment: formData.get("comment"),
         },
       });
       formElement.reset();
+      setRatingSuccess(`Rated ${player.full_name || player.username}.`);
+      setRatingsRefreshKey((k) => k + 1);
     } catch (requestError) {
       setError(requestError.message);
     }
@@ -177,6 +201,7 @@ export function GameDetailsPanel({
 
   const isHost = game.host === currentUserId;
   const gameHasPassed = new Date(game.date_time).getTime() <= Date.now();
+  const canRatePlayers = game.status === "completed" && (isHost || Boolean(game.is_joined));
 
   const handleJoinClick = async () => {
     if (!onJoin) return;
@@ -223,7 +248,17 @@ export function GameDetailsPanel({
             addressText={game.address_text || game.address}
           />
         </Suspense>
-        <div className="location-map-header">
+        <div className="location-map-header" style={{ marginTop: 10 }}>
+          {!isHost && game.status === "open" && !game.is_joined && onJoin && (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={joining}
+              onClick={handleJoinClick}
+            >
+              {joining ? "Joining..." : "Join Game"}
+            </button>
+          )}
           {!isHost && game.status === "open" && game.is_joined && onLeave && (
             <button
               type="button"
@@ -267,23 +302,121 @@ export function GameDetailsPanel({
         </>
       )}
 
-      <h3 className="section-title">Participants</h3>
-      {participants.length === 0 && !error && <p className="panel-empty">No confirmed participants yet.</p>}
-      {participants.map((participant) => (
-        <article className="game-card" key={participant.id}>
-          <strong>{participant.player_name}</strong>
-          {game.status === "completed" && participant.player !== currentUserId && (
-            <form className="panel-form panel-form-stacked" onSubmit={(event) => submitRating(participant, event)}>
-              <select className="auth-input" name="rating" defaultValue="5" aria-label="Rating">
-                {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} stars</option>)}
-              </select>
-              <input className="auth-input" name="comment" placeholder="Comment (optional)" />
-              <button className="btn-secondary" type="submit">Rate player</button>
-            </form>
-          )}
-        </article>
-      ))}
+      <div className="roster-section-header">
+        <h3 className="section-title" style={{ marginBottom: 0 }}>
+          Players in this game ({players.length || game.confirmed_players || 1}/{game.max_players})
+        </h3>
+        <span className="panel-hint">Tap a player to view profile & co-player ratings</span>
+      </div>
+
+      {loadingPlayers && players.length === 0 && (
+        <p className="panel-hint">Loading players and ratings...</p>
+      )}
+      {!loadingPlayers && players.length === 0 && !error && (
+        <p className="panel-empty">No confirmed participants yet.</p>
+      )}
+
+      <div className="player-roster-list">
+        {players.map((player) => {
+          const displayName = player.full_name || player.username || "Player";
+          const avatarLetter = displayName.charAt(0).toUpperCase();
+          const hasRating = player.average_rating !== null && player.average_rating !== undefined;
+          const latestReview = Array.isArray(player.ratings) && player.ratings.length > 0 ? player.ratings[0] : null;
+          const sportsList = Array.isArray(player.preferred_sports) ? player.preferred_sports : [];
+
+          return (
+            <article className="game-card player-roster-card" key={player.id}>
+              <div className="player-roster-top">
+                <div className="player-roster-identity">
+                  <div className="player-avatar-sm">
+                    {player.profile_picture ? (
+                      <img src={player.profile_picture} alt={displayName} />
+                    ) : (
+                      <span>{avatarLetter}</span>
+                    )}
+                  </div>
+                  <div className="player-roster-names">
+                    <div className="player-name-line">
+                      <strong className="player-display-name">{displayName}</strong>
+                      {player.role === "host" && (
+                        <span className="level-badge verified-badge">Host</span>
+                      )}
+                      {player.is_verified && (
+                        <span className="level-badge verified-badge">Verified</span>
+                      )}
+                    </div>
+                    <div className="panel-hint">
+                      @{player.username}
+                      {player.city ? ` · ${player.city}` : ""}
+                      {player.skill_level ? ` · ${player.skill_level}` : ""}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="player-rating-pill" title="Average rating from co-players">
+                  {hasRating
+                    ? `★ ${Number(player.average_rating).toFixed(1)} (${player.ratings_count})`
+                    : "New"}
+                </div>
+              </div>
+
+              {player.bio && (
+                <p className="player-roster-bio">{player.bio}</p>
+              )}
+
+              {sportsList.length > 0 && (
+                <div className="player-sports-row">
+                  {sportsList.slice(0, 3).map((sportName) => (
+                    <span className="level-badge" key={sportName}>{sportName}</span>
+                  ))}
+                  {sportsList.length > 3 && (
+                    <span className="panel-hint">+{sportsList.length - 3} more</span>
+                  )}
+                </div>
+              )}
+
+              {latestReview && (
+                <div className="player-review-snippet">
+                  <span>
+                    Latest rating: <strong>{latestReview.rating} ★</strong> by {latestReview.reviewer_name || latestReview.reviewer_username}
+                    {latestReview.comment ? ` — “${latestReview.comment}”` : ""}
+                  </span>
+                </div>
+              )}
+
+              <div className="player-roster-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setInspectingPlayer(player)}
+                >
+                  View profile & ratings ({player.ratings_count || 0})
+                </button>
+              </div>
+
+              {canRatePlayers && player.id !== currentUserId && (
+                <form className="panel-form panel-form-stacked" style={{ marginTop: 10 }} onSubmit={(event) => submitRating(player, event)}>
+                  <select className="auth-input" name="rating" defaultValue="5" aria-label={`Rate ${displayName}`}>
+                    {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} stars</option>)}
+                  </select>
+                  <input className="auth-input" name="comment" placeholder="Comment (optional)" />
+                  <button className="btn-secondary" type="submit">Rate player</button>
+                </form>
+              )}
+            </article>
+          );
+        })}
+      </div>
+
+      {ratingSuccess && <p className="panel-hint">{ratingSuccess}</p>}
       {error && <p className="panel-error" role="alert">{error}</p>}
+
+      {inspectingPlayer && (
+        <PlayerProfileModal
+          player={inspectingPlayer}
+          onClose={() => setInspectingPlayer(null)}
+        />
+      )}
     </section>
   );
 }

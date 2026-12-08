@@ -16,6 +16,7 @@ const LocationPicker = lazy(() => import("../../components/LocationPicker"));
 const VenueOwnerPortal = lazy(() => import("../VenuePortal/VenueOwnerPortal"));
 const OrganizerPortal = lazy(() => import("../OrganizerPortal/OrganizerPortal"));
 const GamesMap = lazy(() => import("../../components/GamesMap"));
+import PlayerProfileModal from "../../components/PlayerProfileModal";
 import {
   ChatPanel,
   GameDetailsPanel,
@@ -154,6 +155,7 @@ function Dashboard({ initialTab = "discover" }) {
   const [city, setCity] = useState("Delhi");
   const [currentLocation, setCurrentLocation] = useState("");
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [inspectingHost, setInspectingHost] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showScreensMenu, setShowScreensMenu] = useState(false);
   const [theme, setTheme] = useState(getSavedTheme);
@@ -718,7 +720,12 @@ function Dashboard({ initialTab = "discover" }) {
               <div className="section-title">Starting soon</div>
               <div className="soon-scroller">
                 {games.slice(0, 2).map((game) => (
-                  <div key={game.id} className="soon-card">
+                  <div
+                    key={game.id}
+                    className="soon-card"
+                    style={{ cursor: "pointer" }}
+                    onClick={() => setSelectedGameId(game.id)}
+                  >
                     <span className="soon-badge">{formatGameTime(game.date_time)}</span>
                     <div className="soon-title">{game.title}</div>
                     <div className="soon-venue">{game.venue_name}</div>
@@ -801,6 +808,18 @@ function Dashboard({ initialTab = "discover" }) {
                     <div className="game-card-details">
                       <div>🕒 {formatGameTime(game.date_time)}</div>
                       <div>📍 {game.venue_name} · {game.address}</div>
+                      {game.host_summary && (
+                        <button
+                          type="button"
+                          className="host-preview-btn"
+                          onClick={() => setInspectingHost({ ...game.host_summary, role: "host" })}
+                        >
+                          👤 Host: {game.host_summary.full_name || game.host_summary.username}
+                          {game.host_summary.average_rating !== null && game.host_summary.average_rating !== undefined
+                            ? ` · ★ ${Number(game.host_summary.average_rating).toFixed(1)} (${game.host_summary.ratings_count})`
+                            : " · New host"}
+                        </button>
+                      )}
                     </div>
 
                     <div className="game-card-footer">
@@ -822,9 +841,10 @@ function Dashboard({ initialTab = "discover" }) {
                     <button
                       type="button"
                       className="btn-secondary"
+                      style={{ marginTop: 10, width: "100%" }}
                       onClick={() => setSelectedGameId(game.id)}
                     >
-                      Game details
+                      View players & ratings ({game.confirmed_players || 1})
                     </button>
                   </div>
                 ))}
@@ -1406,6 +1426,13 @@ function Dashboard({ initialTab = "discover" }) {
             </form>
           </div>
         </div>
+      )}
+
+      {inspectingHost && (
+        <PlayerProfileModal
+          player={inspectingHost}
+          onClose={() => setInspectingHost(null)}
+        />
       )}
     </div>
   );

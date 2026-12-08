@@ -20,6 +20,11 @@ class PlayerRatingSerializer(serializers.ModelSerializer):
             'comment',
             'created_at',
         ]
+        read_only_fields = [
+            'id',
+            'reviewer',
+            'created_at',
+        ]
 
     def validate(self, attrs):
         request = self.context['request']
@@ -53,9 +58,3 @@ class PlayerRatingSerializer(serializers.ModelSerializer):
                 'Ratings can only be submitted by and for players in this game.'
             )
         return attrs
-
-        read_only_fields = [
-            'id',
-            'reviewer',
-            'created_at',
-        ]
