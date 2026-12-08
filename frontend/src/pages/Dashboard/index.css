@@ -1597,3 +1597,83 @@
   color: #f87171;
   border: 1px solid #ef4444;
 }
+
+.admin-prefix-badge {
+  background: rgba(255, 101, 0, 0.16);
+  color: #FF6500;
+  border: 1px solid #FF6500;
+  font-weight: 700;
+}
+
+.player-roster-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.player-menu-wrap {
+  position: relative;
+}
+
+.player-kebab-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #292929;
+  background: #141414;
+  color: #D4D4D8;
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.player-kebab-btn:hover:not(:disabled) {
+  border-color: #FF6500;
+  color: #FFFFFF;
+}
+
+.player-kebab-menu {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  min-width: 148px;
+  background: #141416;
+  border: 1px solid #2e2e34;
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 60;
+}
+
+.player-kebab-item {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #F4F4F5;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.player-kebab-item:hover:not(:disabled) {
+  background: #232329;
+}
+
+.player-kebab-item.danger {
+  color: #f87171;
+}
+
+.player-kebab-item:disabled {
+  color: #71717a;
+  cursor: default;
+}

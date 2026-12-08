@@ -5,7 +5,9 @@ from .views import (
     GameParticipantsView,
     JoinGameView,
     LeaveGameView,
+    MakeGameAdminView,
     MyParticipationsView,
+    RemoveGamePlayerView,
     RespondJoinRequestView,
 )
 
@@ -18,5 +20,15 @@ urlpatterns = [
         '<int:game_id>/requests/<int:participation_id>/respond/',
         RespondJoinRequestView.as_view(),
         name='respond-join-request',
+    ),
+    path(
+        '<int:game_id>/players/<int:player_id>/remove/',
+        RemoveGamePlayerView.as_view(),
+        name='remove-game-player',
+    ),
+    path(
+        '<int:game_id>/players/<int:player_id>/make-admin/',
+        MakeGameAdminView.as_view(),
+        name='make-game-admin',
     ),
 ]

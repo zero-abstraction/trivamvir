@@ -19,6 +19,7 @@ class GameParticipationSerializer(serializers.ModelSerializer):
     player_username = serializers.CharField(source='player.username', read_only=True)
     role = serializers.SerializerMethodField()
     is_host = serializers.SerializerMethodField()
+    is_admin = serializers.SerializerMethodField()
 
     class Meta:
         model = GameParticipation
@@ -32,6 +33,7 @@ class GameParticipationSerializer(serializers.ModelSerializer):
             'player_username',
             'role',
             'is_host',
+            'is_admin',
             'status',
             'joined_at',
             'updated_at',
@@ -44,6 +46,7 @@ class GameParticipationSerializer(serializers.ModelSerializer):
             'player_username',
             'role',
             'is_host',
+            'is_admin',
             'status',
             'joined_at',
             'updated_at',
@@ -57,3 +60,6 @@ class GameParticipationSerializer(serializers.ModelSerializer):
 
     def get_is_host(self, obj):
         return obj.game.host_id == obj.player_id
+
+    def get_is_admin(self, obj):
+        return obj.game.host_id == obj.player_id or bool(obj.is_admin)

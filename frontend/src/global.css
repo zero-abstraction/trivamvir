@@ -452,3 +452,33 @@ html[data-theme="light"] .request-action-btn.reject {
   color: #b91c1c;
   border-color: #ef4444;
 }
+
+html[data-theme="light"] .admin-prefix-badge {
+  background: #fff3eb;
+  color: #c2410c;
+  border-color: #ff6500;
+}
+
+html[data-theme="light"] .player-kebab-btn {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+  color: #111827;
+}
+
+html[data-theme="light"] .player-kebab-menu {
+  background: #ffffff;
+  border-color: #d1d5db;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+}
+
+html[data-theme="light"] .player-kebab-item {
+  color: #111827;
+}
+
+html[data-theme="light"] .player-kebab-item:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+html[data-theme="light"] .player-kebab-item.danger {
+  color: #b91c1c;
+}

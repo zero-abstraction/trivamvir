@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from participation.models import GameParticipation
+from participation.views import is_game_admin
 from profiles.models import Profile
 from profiles.services import build_player_profile_payloads
 from safety.services import get_blocker_ids_for
@@ -332,6 +333,7 @@ class GamePlayersView(APIView):
         seen_ids = {game.host_id}
         role_by_user_id = {game.host_id: 'host'}
         joined_at_by_user_id = {game.host_id: game.created_at}
+        admin_ids = {game.host_id}
 
         for participation in participations:
             if participation.player_id in seen_ids or participation.player_id in blocker_ids:
@@ -340,6 +342,8 @@ class GamePlayersView(APIView):
             users.append(participation.player)
             role_by_user_id[participation.player_id] = 'player'
             joined_at_by_user_id[participation.player_id] = participation.joined_at
+            if participation.is_admin:
+                admin_ids.add(participation.player_id)
 
         players_payload = build_player_profile_payloads(
             users,
@@ -348,9 +352,12 @@ class GamePlayersView(APIView):
             joined_at_by_user_id=joined_at_by_user_id,
             ratings_limit=10,
         )
+        for player_item in players_payload:
+            player_item['is_admin'] = player_item['id'] in admin_ids
 
+        viewer_is_admin = is_game_admin(request.user, game)
         pending_requests = []
-        if request.user.is_authenticated and request.user.id == game.host_id:
+        if viewer_is_admin:
             pending_participations = list(
                 GameParticipation.objects.filter(game=game, status='pending')
                 .select_related('player')
@@ -377,6 +384,7 @@ class GamePlayersView(APIView):
             'game_id': game.id,
             'confirmed_players': len(players_payload),
             'max_players': game.max_players,
+            'is_current_user_admin': viewer_is_admin,
             'players': players_payload,
             'pending_requests': pending_requests,
         })

@@ -31,6 +31,8 @@ class GameParticipation(models.Model):
         default='confirmed'
     )
 
+    is_admin = models.BooleanField(default=False)
+
     joined_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)

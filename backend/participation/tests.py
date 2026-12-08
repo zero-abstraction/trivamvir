@@ -167,3 +167,55 @@ class ParticipationApiTests(TestCase):
             f'/api/participation/{self.game.id}/participants/'
         )
         self.assertEqual(forbidden.status_code, 403)
+
+    def test_game_admin_can_promote_and_remove_players_while_non_admins_cannot(self):
+        from .models import GameParticipation
+
+        p1 = GameParticipation.objects.create(game=self.game, player=self.player, status='confirmed')
+        GameParticipation.objects.create(game=self.game, player=self.other, status='confirmed')
+
+        player_client = APIClient()
+        player_client.force_authenticate(self.player)
+        # Regular participant is not admin
+        roster_for_player = player_client.get(f'/api/games/{self.game.id}/players/').data
+        self.assertFalse(roster_for_player['is_current_user_admin'])
+        self.assertTrue(roster_for_player['players'][0]['is_admin'])
+        self.assertFalse(roster_for_player['players'][1]['is_admin'])
+
+        self.assertEqual(
+            player_client.post(f'/api/participation/{self.game.id}/players/{self.other.id}/make-admin/').status_code,
+            403,
+        )
+        self.assertEqual(
+            player_client.post(f'/api/participation/{self.game.id}/players/{self.other.id}/remove/').status_code,
+            403,
+        )
+
+        # Host promotes player to game admin
+        host_client = APIClient()
+        host_client.force_authenticate(self.host)
+        make_admin_resp = host_client.post(
+            f'/api/participation/{self.game.id}/players/{self.player.id}/make-admin/'
+        )
+        self.assertEqual(make_admin_resp.status_code, 200)
+        p1.refresh_from_db()
+        self.assertTrue(p1.is_admin)
+
+        roster_after_promo = player_client.get(f'/api/games/{self.game.id}/players/').data
+        self.assertTrue(roster_after_promo['is_current_user_admin'])
+
+        # Promoted admin cannot remove the creator, but can remove another player
+        self.assertEqual(
+            player_client.post(f'/api/participation/{self.game.id}/players/{self.host.id}/remove/').status_code,
+            403,
+        )
+        remove_resp = player_client.post(
+            f'/api/participation/{self.game.id}/players/{self.other.id}/remove/'
+        )
+        self.assertEqual(remove_resp.status_code, 200)
+        self.assertFalse(
+            GameParticipation.objects.filter(game=self.game, player=self.other, status='confirmed').exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(recipient=self.other, title='Removed from game').exists()
+        )

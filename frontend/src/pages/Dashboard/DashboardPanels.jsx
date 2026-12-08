@@ -101,8 +101,18 @@ export function GameDetailsPanel({
 }) {
   const [players, setPlayers] = useState([]);
   const [pendingRequests, setPendingRequests] = useState([]);
+  const [isCurrentUserAdmin, setIsCurrentUserAdmin] = useState(game.host === currentUserId);
   const [loadingPlayers, setLoadingPlayers] = useState(true);
   const [inspectingPlayer, setInspectingPlayer] = useState(null);
+  const [openMenuPlayerId, setOpenMenuPlayerId] = useState(null);
+  const [adminActionBusy, setAdminActionBusy] = useState(false);
+  const [adminActionSuccess, setAdminActionSuccess] = useState("");
+  const [adminActionError, setAdminActionError] = useState("");
+  const [reportingPlayer, setReportingPlayer] = useState(null);
+  const [reportReason, setReportReason] = useState("harassment");
+  const [reportDescription, setReportDescription] = useState("");
+  const [reportDescriptionError, setReportDescriptionError] = useState("");
+  const [submittingReport, setSubmittingReport] = useState(false);
   const [ratingsRefreshKey, setRatingsRefreshKey] = useState(0);
   const [respondingId, setRespondingId] = useState(null);
   const [requestFeedback, setRequestFeedback] = useState("");
@@ -110,6 +120,7 @@ export function GameDetailsPanel({
   const [ratingSuccess, setRatingSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   const [joining, setJoining] = useState(false);
+  const menuContainerRef = useRef(null);
   const [form, setForm] = useState({
     title: game.title,
     venue_name: game.venue_name,
@@ -136,6 +147,13 @@ export function GameDetailsPanel({
         const list = Array.isArray(data) ? data : data?.players || data?.results || [];
         setPlayers(list);
         setPendingRequests(Array.isArray(data?.pending_requests) ? data.pending_requests : []);
+        setIsCurrentUserAdmin(
+          Boolean(
+            data?.is_current_user_admin ||
+            game.host === currentUserId ||
+            list.some((p) => p.id === currentUserId && p.is_admin)
+          )
+        );
       })
       .catch((requestError) => {
         if (!cancelled) setError(requestError.message);
@@ -146,7 +164,18 @@ export function GameDetailsPanel({
     return () => {
       cancelled = true;
     };
-  }, [game.id, game.is_joined, game.join_status, game.confirmed_players, ratingsRefreshKey]);
+  }, [game.id, game.host, currentUserId, game.is_joined, game.join_status, game.confirmed_players, ratingsRefreshKey]);
+
+  useEffect(() => {
+    if (openMenuPlayerId === null) return;
+    const handlePointerDown = (event) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target)) {
+        setOpenMenuPlayerId(null);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [openMenuPlayerId]);
 
   const updateGame = async (updates) => {
     setSaving(true);
@@ -248,6 +277,111 @@ export function GameDetailsPanel({
     }
   };
 
+  const handleAdminBlockPlayer = async (player) => {
+    setOpenMenuPlayerId(null);
+    setAdminActionError("");
+    setAdminActionSuccess("");
+    setAdminActionBusy(true);
+    try {
+      const created = await api("/api/safety/block/", {
+        method: "POST",
+        body: { blocked: player.id },
+      });
+      setAdminActionSuccess(
+        `Player @${created.blocked_username || player.username} has been blocked. They will no longer see your activity.`
+      );
+    } catch (requestError) {
+      setAdminActionError(requestError.message || "Could not block this player.");
+    } finally {
+      setAdminActionBusy(false);
+    }
+  };
+
+  const openReportModalForPlayer = (player) => {
+    setOpenMenuPlayerId(null);
+    setAdminActionError("");
+    setAdminActionSuccess("");
+    setReportReason("harassment");
+    setReportDescription("");
+    setReportDescriptionError("");
+    setReportingPlayer(player);
+  };
+
+  const submitAdminPlayerReport = async (event) => {
+    event.preventDefault();
+    if (!reportingPlayer) return;
+    if (reportReason === "other" && !reportDescription.trim()) {
+      setReportDescriptionError('Please elaborate on the reason when "Other" is selected.');
+      return;
+    }
+    setReportDescriptionError("");
+    setAdminActionError("");
+    setSubmittingReport(true);
+    try {
+      const created = await api("/api/safety/report/", {
+        method: "POST",
+        body: {
+          reported_user: reportingPlayer.id,
+          reason: reportReason,
+          description: reportDescription.trim(),
+        },
+      });
+      const targetName = reportingPlayer.full_name || reportingPlayer.username;
+      setReportingPlayer(null);
+      setAdminActionSuccess(
+        `Report #${created.id} against ${targetName} submitted for staff review (Status: ${created.status}).`
+      );
+    } catch (requestError) {
+      setAdminActionError(requestError.message || "Could not submit report.");
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
+  const handleAdminRemovePlayer = async (player) => {
+    setOpenMenuPlayerId(null);
+    setAdminActionError("");
+    setAdminActionSuccess("");
+    setAdminActionBusy(true);
+    try {
+      await api(`/api/participation/${game.id}/players/${player.id}/remove/`, {
+        method: "POST",
+      });
+      const displayName = player.full_name || player.username;
+      setPlayers((current) => current.filter((p) => p.id !== player.id));
+      setAdminActionSuccess(`Removed ${displayName} from the game.`);
+      setRatingsRefreshKey((k) => k + 1);
+      if (onMembershipChanged) {
+        await onMembershipChanged();
+      }
+    } catch (requestError) {
+      setAdminActionError(requestError.message || "Could not remove this player.");
+    } finally {
+      setAdminActionBusy(false);
+    }
+  };
+
+  const handleAdminMakeAdmin = async (player) => {
+    setOpenMenuPlayerId(null);
+    setAdminActionError("");
+    setAdminActionSuccess("");
+    setAdminActionBusy(true);
+    try {
+      await api(`/api/participation/${game.id}/players/${player.id}/make-admin/`, {
+        method: "POST",
+      });
+      const displayName = player.full_name || player.username;
+      setPlayers((current) =>
+        current.map((p) => (p.id === player.id ? { ...p, is_admin: true } : p))
+      );
+      setAdminActionSuccess(`${displayName} is now a game admin.`);
+    } catch (requestError) {
+      setAdminActionError(requestError.message || "Could not promote this player to admin.");
+    } finally {
+      setAdminActionBusy(false);
+    }
+  };
+
   const handleJoinClick = async () => {
     if (!onJoin) return;
     setJoining(true);
@@ -346,7 +480,7 @@ export function GameDetailsPanel({
         </div>
       </div>
 
-      {isHost && game.status === "open" && (
+      {isCurrentUserAdmin && game.status === "open" && (
         <>
           <form className="panel-form panel-form-stacked" onSubmit={saveChanges} noValidate>
             <h3 className="game-card-title">Edit game</h3>
@@ -367,7 +501,7 @@ export function GameDetailsPanel({
         </>
       )}
 
-      {isHost && game.status === "open" && (
+      {isCurrentUserAdmin && game.status === "open" && (
         <div className="join-requests-section">
           <div className="roster-section-header">
             <h3 className="section-title" style={{ marginBottom: 0 }}>
@@ -457,6 +591,9 @@ export function GameDetailsPanel({
         <span className="panel-hint">Includes the matchmaker (creator) and confirmed players · Tap to view profile & ratings</span>
       </div>
 
+      {adminActionSuccess && <p className="panel-success" role="status">{adminActionSuccess}</p>}
+      {adminActionError && <p className="panel-error" role="alert">{adminActionError}</p>}
+
       {loadingPlayers && players.length === 0 && (
         <p className="panel-hint">Loading players and ratings...</p>
       )}
@@ -464,13 +601,15 @@ export function GameDetailsPanel({
         <p className="panel-empty">No confirmed participants yet.</p>
       )}
 
-      <div className="player-roster-list">
+      <div className="player-roster-list" ref={menuContainerRef}>
         {players.map((player) => {
           const displayName = player.full_name || player.username || "Player";
           const avatarLetter = displayName.charAt(0).toUpperCase();
           const hasRating = player.average_rating !== null && player.average_rating !== undefined;
           const latestReview = Array.isArray(player.ratings) && player.ratings.length > 0 ? player.ratings[0] : null;
           const sportsList = Array.isArray(player.preferred_sports) ? player.preferred_sports : [];
+          const showAdminMenu = isCurrentUserAdmin && player.id !== currentUserId;
+          const isMenuOpen = openMenuPlayerId === player.id;
 
           return (
             <article className="game-card player-roster-card" key={player.id}>
@@ -485,9 +624,12 @@ export function GameDetailsPanel({
                   </div>
                   <div className="player-roster-names">
                     <div className="player-name-line">
+                      {(player.role === "host" || player.is_admin) && (
+                        <span className="level-badge admin-prefix-badge">Admin</span>
+                      )}
                       <strong className="player-display-name">{displayName}</strong>
                       {player.role === "host" && (
-                        <span className="level-badge verified-badge">Matchmaker · Creator</span>
+                        <span className="level-badge verified-badge">Matchmaker</span>
                       )}
                       {player.is_verified && (
                         <span className="level-badge verified-badge">Verified</span>
@@ -501,10 +643,68 @@ export function GameDetailsPanel({
                   </div>
                 </div>
 
-                <div className="player-rating-pill" title="Average rating from co-players">
-                  {hasRating
-                    ? `★ ${Number(player.average_rating).toFixed(1)} (${player.ratings_count})`
-                    : "New"}
+                <div className="player-roster-top-right">
+                  <div className="player-rating-pill" title="Average rating from co-players">
+                    {hasRating
+                      ? `★ ${Number(player.average_rating).toFixed(1)} (${player.ratings_count})`
+                      : "New"}
+                  </div>
+                  {showAdminMenu && (
+                    <div className="player-menu-wrap">
+                      <button
+                        type="button"
+                        className="player-kebab-btn"
+                        aria-label={`Actions for ${displayName}`}
+                        aria-expanded={isMenuOpen}
+                        aria-haspopup="menu"
+                        disabled={adminActionBusy}
+                        onClick={() =>
+                          setOpenMenuPlayerId((curr) => (curr === player.id ? null : player.id))
+                        }
+                      >
+                        ⋮
+                      </button>
+                      {isMenuOpen && (
+                        <div className="player-kebab-menu" role="menu">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="player-kebab-item"
+                            onClick={() => handleAdminBlockPlayer(player)}
+                          >
+                            Block
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="player-kebab-item"
+                            onClick={() => openReportModalForPlayer(player)}
+                          >
+                            Report
+                          </button>
+                          {player.role !== "host" && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="player-kebab-item danger"
+                              onClick={() => handleAdminRemovePlayer(player)}
+                            >
+                              Remove
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="player-kebab-item"
+                            disabled={Boolean(player.is_admin)}
+                            onClick={() => handleAdminMakeAdmin(player)}
+                          >
+                            {player.is_admin ? "Already admin" : "Make admin"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -564,6 +764,71 @@ export function GameDetailsPanel({
           player={inspectingPlayer}
           onClose={() => setInspectingPlayer(null)}
         />
+      )}
+
+      {reportingPlayer && (
+        <div
+          className="modal-overlay"
+          onClick={() => setReportingPlayer(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Report ${reportingPlayer.full_name || reportingPlayer.username}`}
+        >
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-top-bar player-modal-top-bar">
+              <button
+                type="button"
+                className="btn-secondary panel-back"
+                onClick={() => setReportingPlayer(null)}
+              >
+                ← Cancel
+              </button>
+              <span className="panel-hint">Report Player</span>
+            </div>
+            <h3 className="section-title">
+              Report {reportingPlayer.full_name || reportingPlayer.username}
+            </h3>
+            <p className="panel-hint">
+              @{reportingPlayer.username} · Saved for staff review.
+            </p>
+            <form className="panel-form panel-form-stacked" onSubmit={submitAdminPlayerReport} noValidate>
+              <select
+                className="auth-input"
+                value={reportReason}
+                onChange={(event) => {
+                  const nextReason = event.target.value;
+                  setReportReason(nextReason);
+                  if (nextReason !== "other" && reportDescriptionError) {
+                    setReportDescriptionError("");
+                  }
+                }}
+              >
+                {["harassment", "abuse", "fake_profile", "unsafe_behaviour", "spam", "other"].map((reason) => (
+                  <option key={reason} value={reason}>{reason.replaceAll("_", " ")}</option>
+                ))}
+              </select>
+              <textarea
+                className="auth-input"
+                maxLength={2000}
+                required={reportReason === "other"}
+                placeholder={
+                  reportReason === "other"
+                    ? "Please elaborate on the reason (required)"
+                    : "Details for staff review (optional)"
+                }
+                value={reportDescription}
+                onChange={(event) => {
+                  setReportDescription(event.target.value);
+                  if (reportDescriptionError) setReportDescriptionError("");
+                }}
+              />
+              <FieldError message={reportDescriptionError} />
+              <button type="submit" className="btn-primary" disabled={submittingReport}>
+                {submittingReport ? "Submitting..." : "Submit report"}
+              </button>
+            </form>
+          </div>
+        </div>
       )}
     </section>
   );
