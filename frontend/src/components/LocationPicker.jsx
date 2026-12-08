@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { DEFAULT_CENTER, DEFAULT_ZOOM } from "./leafletSetup";
 import { reverseGeocode, searchAddress } from "../services/geocoding";
+import "./LocationPicker.css";
 
 function MapController({ center, zoom }) {
   const map = useMap();

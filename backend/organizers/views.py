@@ -184,9 +184,9 @@ class OrganizerPortalGameCreateView(APIView):
         if not payload.get('date_time'):
             payload['date_time'] = (timezone.now() + timedelta(days=2)).isoformat()
         if not payload.get('venue_name'):
-            payload['venue_name'] = 'Sector 21 Sports Arena'
+            payload['venue_name'] = profile.organization_name or 'Venue TBD'
         if not payload.get('address'):
-            payload['address'] = 'Sector 21, Noida'
+            payload['address'] = 'Address TBD'
         serializer = GameSerializer(data=payload, context={'request': request})
         serializer.is_valid(raise_exception=True)
         game = serializer.save(host=request.user)

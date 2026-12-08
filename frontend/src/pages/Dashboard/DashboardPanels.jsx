@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, getChatWebSocketUrl } from "../../api";
+import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 
 const LocationMap = lazy(() => import("../../components/LocationMap"));
 
@@ -11,16 +12,42 @@ function formatDate(value) {
   });
 }
 
-export function MyGamesPanel({ participations, onLeave, onSelect }) {
-  if (participations.length === 0) {
-    return <p className="panel-empty">You have not joined any games yet.</p>;
+export function MyGamesPanel({ hostedGames = [], participations, onLeave, onSelect }) {
+  const hostedIds = new Set(hostedGames.map((g) => g.id));
+  const joinedParticipations = participations.filter(
+    (p) => p.game_details && !hostedIds.has(p.game_details.id)
+  );
+
+  if (hostedGames.length === 0 && joinedParticipations.length === 0) {
+    return <p className="panel-empty">You have not hosted or joined any games yet.</p>;
   }
 
   return (
     <section className="dashboard-panel">
       <h2 className="section-title">My Games</h2>
       <div className="games-list">
-        {participations.map((participation) => {
+        {hostedGames.map((game) => (
+          <article className="game-card" key={`hosted-${game.id}`}>
+            <div className="game-card-top">
+              <span className="sport-tag">{game.sport}</span>
+              <span className="level-badge">Host · {game.status}</span>
+            </div>
+            <h3 className="game-card-title">{game.title}</h3>
+            <div className="game-card-details">
+              <div>{formatDate(game.date_time)}</div>
+              <div>{game.venue_name} · {game.address}</div>
+              <div>{game.confirmed_players || 1}/{game.max_players} players</div>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => onSelect(game)}
+            >
+              Manage game
+            </button>
+          </article>
+        ))}
+        {joinedParticipations.map((participation) => {
           const game = participation.game_details;
           if (!game) return null;
           return (
@@ -110,8 +137,20 @@ export function GameDetailsPanel({
     }
   };
 
+  const [editErrors, setEditErrors] = useState({});
+
   const saveChanges = async (event) => {
     event.preventDefault();
+    const errors = validateMandatoryFields({
+      title: form.title,
+      venue_name: form.venue_name,
+      address: form.address,
+    });
+    if (Object.keys(errors).length > 0) {
+      setEditErrors(errors);
+      return;
+    }
+    setEditErrors({});
     await updateGame(form);
   };
 
@@ -209,11 +248,14 @@ export function GameDetailsPanel({
 
       {isHost && game.status === "open" && (
         <>
-          <form className="panel-form panel-form-stacked" onSubmit={saveChanges}>
+          <form className="panel-form panel-form-stacked" onSubmit={saveChanges} noValidate>
             <h3 className="game-card-title">Edit game</h3>
-            <input className="auth-input" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required aria-label="Game title" />
-            <input className="auth-input" value={form.venue_name} onChange={(event) => setForm({ ...form, venue_name: event.target.value })} required aria-label="Venue name" />
-            <input className="auth-input" value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} required aria-label="Address" />
+            <input className="auth-input" value={form.title} onChange={(event) => { setForm({ ...form, title: event.target.value }); if (editErrors.title) setEditErrors((prev) => ({ ...prev, title: "" })); }} aria-label="Game title" />
+            <FieldError message={editErrors.title} />
+            <input className="auth-input" value={form.venue_name} onChange={(event) => { setForm({ ...form, venue_name: event.target.value }); if (editErrors.venue_name) setEditErrors((prev) => ({ ...prev, venue_name: "" })); }} aria-label="Venue name" />
+            <FieldError message={editErrors.venue_name} />
+            <input className="auth-input" value={form.address} onChange={(event) => { setForm({ ...form, address: event.target.value }); if (editErrors.address) setEditErrors((prev) => ({ ...prev, address: "" })); }} aria-label="Address" />
+            <FieldError message={editErrors.address} />
             <textarea className="auth-input" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} aria-label="Description" />
             <button type="submit" className="btn-primary" disabled={saving}>Save changes</button>
           </form>
@@ -515,6 +557,7 @@ export function VenuesPanel({ venues }) {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [bookingErrors, setBookingErrors] = useState({});
 
   useEffect(() => {
     if (!venues.length) {
@@ -547,6 +590,18 @@ export function VenuesPanel({ venues }) {
   const createBooking = async (event) => {
     event.preventDefault();
     if (!venueId) return;
+
+    const errors = validateMandatoryFields({
+      bookingDate,
+      startTime,
+      endTime,
+      courts,
+    });
+    if (Object.keys(errors).length > 0) {
+      setBookingErrors(errors);
+      return;
+    }
+    setBookingErrors({});
 
     setSaving(true);
     setError("");
@@ -607,7 +662,7 @@ export function VenuesPanel({ venues }) {
             ))}
           </div>
           {bookableVenues.length > 0 && (
-            <form className="panel-form panel-form-stacked" onSubmit={createBooking}>
+            <form className="panel-form panel-form-stacked" onSubmit={createBooking} noValidate>
               <h3 className="section-title">Request a booking</h3>
               <label className="panel-label" htmlFor="booking-venue">Venue</label>
               <select
@@ -631,26 +686,45 @@ export function VenuesPanel({ venues }) {
                 className="auth-input"
                 type="date"
                 value={bookingDate}
-                onChange={(event) => setBookingDate(event.target.value)}
-                required
+                onChange={(event) => {
+                  setBookingDate(event.target.value);
+                  if (bookingErrors.bookingDate) {
+                    setBookingErrors((prev) => ({ ...prev, bookingDate: "" }));
+                  }
+                }}
               />
+              <FieldError message={bookingErrors.bookingDate} />
               <div className="panel-time-row">
-                <input
-                  className="auth-input"
-                  type="time"
-                  aria-label="Start time"
-                  value={startTime}
-                  onChange={(event) => setStartTime(event.target.value)}
-                  required
-                />
-                <input
-                  className="auth-input"
-                  type="time"
-                  aria-label="End time"
-                  value={endTime}
-                  onChange={(event) => setEndTime(event.target.value)}
-                  required
-                />
+                <div>
+                  <input
+                    className="auth-input"
+                    type="time"
+                    aria-label="Start time"
+                    value={startTime}
+                    onChange={(event) => {
+                      setStartTime(event.target.value);
+                      if (bookingErrors.startTime) {
+                        setBookingErrors((prev) => ({ ...prev, startTime: "" }));
+                      }
+                    }}
+                  />
+                  <FieldError message={bookingErrors.startTime} />
+                </div>
+                <div>
+                  <input
+                    className="auth-input"
+                    type="time"
+                    aria-label="End time"
+                    value={endTime}
+                    onChange={(event) => {
+                      setEndTime(event.target.value);
+                      if (bookingErrors.endTime) {
+                        setBookingErrors((prev) => ({ ...prev, endTime: "" }));
+                      }
+                    }}
+                  />
+                  <FieldError message={bookingErrors.endTime} />
+                </div>
               </div>
               <label className="panel-label" htmlFor="booking-courts">Courts</label>
               <input
@@ -660,9 +734,14 @@ export function VenuesPanel({ venues }) {
                 min="1"
                 max={selectedVenue?.number_of_courts || 1}
                 value={courts}
-                onChange={(event) => setCourts(event.target.value)}
-                required
+                onChange={(event) => {
+                  setCourts(event.target.value);
+                  if (bookingErrors.courts) {
+                    setBookingErrors((prev) => ({ ...prev, courts: "" }));
+                  }
+                }}
               />
+              <FieldError message={bookingErrors.courts} />
               <textarea
                 className="auth-input"
                 placeholder="Notes (optional)"

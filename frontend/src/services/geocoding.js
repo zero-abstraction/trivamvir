@@ -3,6 +3,7 @@ const MIN_REQUEST_INTERVAL_MS = 1050;
 
 const searchCache = new Map();
 const reverseCache = new Map();
+const reverseCityCache = new Map();
 let lastRequestAt = 0;
 
 async function waitForRateLimit() {
@@ -87,6 +88,38 @@ export async function reverseGeocode(latitude, longitude, { signal } = {}) {
   const label = data?.display_name || "";
   if (label) {
     reverseCache.set(key, label);
+  }
+  return label;
+}
+
+export async function reverseGeocodeCity(latitude, longitude, { signal } = {}) {
+  const key = `${Number(latitude).toFixed(4)},${Number(longitude).toFixed(4)}`;
+  if (reverseCityCache.has(key)) {
+    return reverseCityCache.get(key);
+  }
+
+  const params = new URLSearchParams({
+    lat: String(latitude),
+    lon: String(longitude),
+    format: "jsonv2",
+    addressdetails: "1",
+  });
+
+  const data = await fetchNominatim(`/reverse?${params.toString()}`, { signal });
+  const addr = data?.address || {};
+  const place =
+    addr.city ||
+    addr.town ||
+    addr.village ||
+    addr.municipality ||
+    addr.suburb ||
+    addr.state_district ||
+    addr.county ||
+    addr.state ||
+    "";
+  const label = place || (data?.display_name ? data.display_name.split(",")[0].trim() : "");
+  if (label) {
+    reverseCityCache.set(key, label);
   }
   return label;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
+import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 
 const listFrom = (data) => (
   Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : []
@@ -22,6 +23,7 @@ export function RatingsPanel({ games, onBack }) {
     rating: "5",
     comment: "",
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -45,6 +47,15 @@ export function RatingsPanel({ games, onBack }) {
     e.preventDefault();
     setError("");
     setSuccess("");
+    const errors = validateMandatoryFields({
+      game: form.game,
+      reviewed_player: form.reviewed_player,
+    });
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+    setFieldErrors({});
     try {
       const created = await api("/api/ratings/submit/", {
         method: "POST",
@@ -67,28 +78,36 @@ export function RatingsPanel({ games, onBack }) {
     <section className="dashboard-panel">
       <PanelBack onBack={onBack} />
       <h2 className="section-title">Post-game ratings</h2>
-      <form className="panel-form panel-form-stacked" onSubmit={submitRating}>
+      <form className="panel-form panel-form-stacked" onSubmit={submitRating} noValidate>
         <label className="panel-label">Game</label>
         <select
           className="auth-input"
           value={form.game}
-          onChange={(e) => setForm({ ...form, game: e.target.value })}
-          required
+          onChange={(e) => {
+            setForm({ ...form, game: e.target.value });
+            if (fieldErrors.game) setFieldErrors((prev) => ({ ...prev, game: "" }));
+          }}
         >
           <option value="">Select a game</option>
           {games.map((g) => (
             <option key={g.id} value={g.id}>#{g.id} · {g.title}</option>
           ))}
         </select>
+        <FieldError message={fieldErrors.game} />
         <input
           type="number"
           min="1"
           className="auth-input"
           placeholder="Player user ID"
           value={form.reviewed_player}
-          onChange={(e) => setForm({ ...form, reviewed_player: e.target.value })}
-          required
+          onChange={(e) => {
+            setForm({ ...form, reviewed_player: e.target.value });
+            if (fieldErrors.reviewed_player) {
+              setFieldErrors((prev) => ({ ...prev, reviewed_player: "" }));
+            }
+          }}
         />
+        <FieldError message={fieldErrors.reviewed_player} />
         <select
           className="auth-input"
           value={form.rating}
@@ -177,9 +196,16 @@ export function AccountSettingsPanel({ user, profile, onUpdated, onBack }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const handleSave = async (e) => {
     e.preventDefault();
+    const errors = validateMandatoryFields({ username: form.username });
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+    setFieldErrors({});
     setSaving(true);
     setError("");
     setMessage("");
@@ -215,10 +241,11 @@ export function AccountSettingsPanel({ user, profile, onUpdated, onBack }) {
     <section className="dashboard-panel">
       <PanelBack onBack={onBack} />
       <h2 className="section-title">Account settings</h2>
-      <form className="panel-form panel-form-stacked" onSubmit={handleSave}>
+      <form className="panel-form panel-form-stacked" onSubmit={handleSave} noValidate>
         <input className="auth-input" placeholder="First name" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
         <input className="auth-input" placeholder="Last name" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
-        <input className="auth-input" placeholder="Username" required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+        <input className="auth-input" placeholder="Username" value={form.username} onChange={(e) => { setForm({ ...form, username: e.target.value }); if (fieldErrors.username) setFieldErrors((prev) => ({ ...prev, username: "" })); }} />
+        <FieldError message={fieldErrors.username} />
         <input className="auth-input" placeholder="Phone number" value={form.phone_number} onChange={(e) => setForm({ ...form, phone_number: e.target.value })} />
         <input className="auth-input" placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
         <textarea className="auth-input" placeholder="Bio" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
@@ -237,6 +264,7 @@ export function VerificationPanel({ onBack }) {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [phoneError, setPhoneError] = useState("");
 
   useEffect(() => {
     api("/api/verification/me/")
@@ -251,6 +279,12 @@ export function VerificationPanel({ onBack }) {
     e.preventDefault();
     setError("");
     setMessage("");
+    const errors = validateMandatoryFields({ phone });
+    if (errors.phone) {
+      setPhoneError(errors.phone);
+      return;
+    }
+    setPhoneError("");
     try {
       const updated = await api("/api/verification/me/", {
         method: "PATCH",
@@ -285,15 +319,18 @@ export function VerificationPanel({ onBack }) {
           <strong>{verification?.identity_document_submitted ? "Submitted" : "Not submitted"}</strong>
         </div>
       </div>
-      <form className="panel-form panel-form-stacked" onSubmit={submitVerification}>
+      <form className="panel-form panel-form-stacked" onSubmit={submitVerification} noValidate>
         <input
           type="tel"
           className="auth-input"
           placeholder="Verification phone number"
           value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          required
+          onChange={(e) => {
+            setPhone(e.target.value);
+            if (phoneError) setPhoneError("");
+          }}
         />
+        <FieldError message={phoneError} />
         <button type="submit" className="btn-primary">Submit verification</button>
       </form>
       {message && <p className="panel-hint">{message}</p>}

@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "../../api";
 import logoImg from "../../assets/Logo.png";
+import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 import "./VenueOwnerPortal.css";
+
+const LocationPicker = lazy(() => import("../../components/LocationPicker"));
 
 const NAV_ITEMS = [
   ["overview", "Overview"],
@@ -16,68 +19,47 @@ const NAV_ITEMS = [
   ["settings", "Settings"],
 ];
 
-const INITIAL_BOOKINGS = [
-  ["Rohan M", "Court 1", "6:00 PM", "TRIVAMVIR game", "₹400", "Confirmed"],
-  ["Aisha K", "Court 2", "6:00 PM", "Direct", "₹400", "Pending"],
-  ["Dev Sharma", "Court 3", "7:00 PM", "TRIVAMVIR game", "₹800", "Pending"],
-  ["Neha T", "Court 1", "8:00 PM", "Direct", "₹400", "Confirmed"],
-  ["Karan P", "Court 2", "9:00 PM", "TRIVAMVIR game", "₹400", "Cancelled"],
-  ["Ishita S", "Court 3", "9:00 PM", "Direct", "₹800", "Pending"],
-];
-
 const SLOTS = ["5 PM", "6 PM", "7 PM", "8 PM", "9 PM"];
-const COURTS_LIST = ["Court 1", "Court 2", "Court 3"];
-const REVENUE_BARS = [
-  ["Mon", 6],
-  ["Tue", 8],
-  ["Wed", 7],
-  ["Thu", 9],
-  ["Fri", 12],
-  ["Sat", 16],
-  ["Sun", 14],
-];
-const ALERTS = [
-  ["New booking request", "Dev Sharma requested Court 3 at 7:00 PM."],
-  ["TRIVAMVIR game confirmed", "Badminton doubles at 6:00 PM is full (4/4)."],
-  ["Cancellation", "Karan P cancelled Court 2 at 9:00 PM."],
-  ["Payout processed", "Your weekly payout is on its way."],
-];
 const PRICING_BASE = [
   ["Weekday mornings", 300],
   ["Weekday evenings", 400],
   ["Weekends", 500],
 ];
-const GAME_LISTINGS = [
-  ["Badminton doubles", "Today 6:00 PM", "3/4"],
-  ["Beginner singles ladder", "Sat 8:00 AM", "2/4"],
-  ["Sunday league night", "Sun 7:00 PM", "6/8"],
-];
 
 export default function VenueOwnerPortal({ user, onBack, onLogout }) {
   const [view, setView] = useState("overview");
   const [filter, setFilter] = useState("All");
-  const [bookingStatuses, setBookingStatuses] = useState({});
-  const [grid, setGrid] = useState({
-    "0-1": "booked",
-    "0-3": "booked",
-    "1-2": "booked",
-    "2-0": "booked",
-    "2-4": "booked",
-    "0-0": "blocked",
+  const [grid, setGrid] = useState({});
+  const [showAddCourt, setShowAddCourt] = useState(false);
+  const [newCourt, setNewCourt] = useState({
+    name: "",
+    sport: "Badminton",
+    surface: "Indoor, wooden floor",
+    price_per_hour: "400",
   });
-  const [addedFacility, setAddedFacility] = useState(false);
-  const [registered, setRegistered] = useState(true);
-  const [regForm, setRegForm] = useState({ name: "", address: "", contact_number: "" });
+  const [registered, setRegistered] = useState(false);
+  const [loadingState, setLoadingState] = useState(true);
+  const [regForm, setRegForm] = useState({
+    name: "",
+    address: "",
+    contact_number: "",
+    latitude: null,
+    longitude: null,
+  });
+  const [regErrors, setRegErrors] = useState({});
   const [dbCourts, setDbCourts] = useState([]);
   const [dbBookings, setDbBookings] = useState([]);
+  const [dbGames, setDbGames] = useState([]);
   const [dbNotifications, setDbNotifications] = useState([]);
   const [portalError, setPortalError] = useState("");
   const [savedProfile, setSavedProfile] = useState(false);
   const [venueProfile, setVenueProfile] = useState({
-    name: "Sector 21 Sports Arena",
-    address: "Sector 21, Noida, Uttar Pradesh",
-    hours: "6:00 AM to 11:00 PM, daily",
-    amenities: "Parking, changing rooms, drinking water, first aid",
+    name: "",
+    address: "",
+    latitude: null,
+    longitude: null,
+    hours: "",
+    amenities: "",
   });
   const [prices, setPrices] = useState({});
   const [promos, setPromos] = useState({
@@ -85,7 +67,6 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
     "Off-peak hours, 15% off": false,
   });
   const [featured, setFeatured] = useState({});
-  const [readAlerts, setReadAlerts] = useState({});
   const [settingsToggles, setSettingsToggles] = useState({
     "Email me about new bookings": true,
     "Auto-confirm bookings": false,
@@ -100,27 +81,27 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
         setRegistered(data.registered !== false);
         if (data.venue) {
           setVenueProfile({
-            name: data.venue.name || "Sector 21 Sports Arena",
+            name: data.venue.name || "",
             address: data.venue.address || "",
-            hours: data.venue.opening_hours_text || "6:00 AM to 11:00 PM, daily",
+            latitude: data.venue.latitude != null ? Number(data.venue.latitude) : null,
+            longitude: data.venue.longitude != null ? Number(data.venue.longitude) : null,
+            hours: data.venue.opening_hours_text || "",
             amenities: data.venue.amenities || "",
           });
         }
-        if (Array.isArray(data.courts)) setDbCourts(data.courts);
-        if (Array.isArray(data.bookings)) setDbBookings(data.bookings);
+        const loadedCourts = Array.isArray(data.courts) ? data.courts : [];
+        const loadedBookings = Array.isArray(data.bookings) ? data.bookings : [];
+        const loadedGames = Array.isArray(data.games) ? data.games : [];
+        setDbCourts(loadedCourts);
+        setDbBookings(loadedBookings);
+        setDbGames(loadedGames);
         if (Array.isArray(data.notifications)) setDbNotifications(data.notifications);
         if (Array.isArray(data.slot_blocks)) {
-          setGrid((prev) => {
-            const next = { ...prev };
-            data.slot_blocks.forEach((b) => {
-              const r = COURTS_LIST.indexOf(b.court_label);
-              const c = SLOTS.indexOf(b.slot_label);
-              if (r !== -1 && c !== -1) {
-                next[`${r}-${c}`] = b.is_blocked ? "blocked" : "open";
-              }
-            });
-            return next;
+          const nextGrid = {};
+          data.slot_blocks.forEach((b) => {
+            nextGrid[`${b.court_label}::${b.slot_label}`] = b.is_blocked ? "blocked" : "open";
           });
+          setGrid(nextGrid);
         }
         if (data.config) {
           if (data.config.pricing_tiers) setPrices(data.config.pricing_tiers);
@@ -131,6 +112,9 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
       })
       .catch((err) => {
         if (!cancelled) setPortalError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingState(false);
       });
     return () => {
       cancelled = true;
@@ -147,59 +131,56 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
   };
 
   const activeTitle = NAV_ITEMS.find(([key]) => key === view)?.[1] || "Overview";
-  const unreadCount = dbNotifications.length
-    ? dbNotifications.filter((n) => !n.is_read).length
-    : ALERTS.length - Object.keys(readAlerts).length;
+  const unreadCount = dbNotifications.filter((n) => !n.is_read).length;
   const userInitial = (user?.username || "M").charAt(0).toUpperCase();
 
-  const bookings = dbBookings.length
-    ? dbBookings.map((b) => ({
-        id: b.id,
-        isDb: true,
-        who: b.player_name || `Player #${b.player}`,
-        court: `${b.number_of_courts} court(s)`,
-        time: `${b.booking_date} ${String(b.start_time || "").slice(0, 5)}`,
-        src: "TRIVAMVIR",
-        amt: `₹${b.total_price}`,
-        status: b.status.charAt(0).toUpperCase() + b.status.slice(1),
-      }))
-    : INITIAL_BOOKINGS.map((row, index) => ({
-        id: index,
-        isDb: false,
-        who: row[0],
-        court: row[1],
-        time: row[2],
-        src: row[3],
-        amt: row[4],
-        status: bookingStatuses[index] || row[5],
-      }));
+  const bookings = dbBookings.map((b) => ({
+    id: b.id,
+    isDb: true,
+    who: b.player_name || `Player #${b.player}`,
+    court: `${b.number_of_courts} court(s)`,
+    time: `${b.booking_date} ${String(b.start_time || "").slice(0, 5)}`,
+    src: "TRIVAMVIR",
+    amt: `₹${b.total_price}`,
+    status: b.status.charAt(0).toUpperCase() + b.status.slice(1),
+    rawStatus: b.status,
+    totalPrice: Number(b.total_price || 0),
+    bookingDate: b.booking_date,
+  }));
 
   const filteredBookings = bookings.filter(
     (b) => filter === "All" || b.status === filter
   );
 
-  const courts = dbCourts.length
-    ? dbCourts.map((c) => ({
-        id: c.id,
-        sport: c.sport,
-        n: c.name,
-        d: c.surface,
-        price: `₹${Number(c.price_per_hour)}`,
-      }))
-    : [
-        { sport: "Badminton", n: "Court 1", d: "Indoor, wooden floor", price: "₹400" },
-        { sport: "Badminton", n: "Court 2", d: "Indoor, wooden floor", price: "₹400" },
-        { sport: "Badminton", n: "Court 3", d: "Indoor, synthetic floor", price: "₹400" },
-        ...(addedFacility
-          ? [{ sport: "Table tennis", n: "Table 1", d: "Indoor, two tables", price: "₹250" }]
-          : []),
-      ];
+  const courts = dbCourts.map((c) => ({
+    id: c.id,
+    sport: c.sport,
+    n: c.name,
+    d: c.surface,
+    price: `₹${Number(c.price_per_hour)}`,
+  }));
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const todaysBookings = bookings.filter((b) => b.bookingDate === todayIso && b.rawStatus !== "cancelled");
+  const confirmedRevenue = bookings
+    .filter((b) => b.rawStatus === "confirmed")
+    .reduce((sum, b) => sum + b.totalPrice, 0);
+  const totalSlotsCount = courts.length * SLOTS.length;
+  const blockedSlotsCount = courts.reduce(
+    (sum, court) =>
+      sum + SLOTS.filter((slot) => grid[`${court.n}::${slot}`] === "blocked").length,
+    0
+  );
+  const openSlotsLeft = Math.max(0, totalSlotsCount - blockedSlotsCount);
+  const utilisationPct = totalSlotsCount > 0
+    ? Math.round((blockedSlotsCount / totalSlotsCount) * 100)
+    : 0;
 
   const stats = [
-    { k: "Today's bookings", v: "14" },
-    { k: "Revenue today", v: "₹9,800" },
-    { k: "Court utilisation", v: "72%" },
-    { k: "Open slots left", v: "6" },
+    { k: "Today's bookings", v: String(todaysBookings.length) },
+    { k: "Confirmed revenue", v: `₹${confirmedRevenue.toLocaleString("en-IN")}` },
+    { k: "Blocked / used slots", v: `${utilisationPct}%` },
+    { k: "Open slots left", v: String(openSlotsLeft) },
   ];
 
   return (
@@ -209,16 +190,17 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
           <img src={logoImg} alt="TRIVAMVIR wings mark" />
           <div className="venue-portal-brand-text">TRIVAMVIR</div>
         </div>
-        {NAV_ITEMS.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={`venue-portal-nav-btn ${view === key ? "active" : ""}`}
-            onClick={() => setView(key)}
-          >
-            {label}
-          </button>
-        ))}
+        {registered &&
+          NAV_ITEMS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`venue-portal-nav-btn ${view === key ? "active" : ""}`}
+              onClick={() => setView(key)}
+            >
+              {label}
+            </button>
+          ))}
         <button
           type="button"
           className="venue-portal-back-btn"
@@ -231,26 +213,63 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
       <div className="venue-portal-main">
         <header className="venue-portal-topbar">
           <div>
-            <b>{venueProfile.name}</b>{" "}
-            <span className="venue-portal-muted">· Noida</span>
+            {registered ? (
+              <>
+                <b>{venueProfile.name || "Your venue"}</b>{" "}
+                {venueProfile.address && (
+                  <span className="venue-portal-muted">· {venueProfile.address}</span>
+                )}
+              </>
+            ) : (
+              <>
+                <b>Venue owner portal</b>{" "}
+                <span className="venue-portal-muted">· Register your venue</span>
+              </>
+            )}
           </div>
           <div className="venue-portal-topbar-right">
-            <span className="venue-portal-muted">{unreadCount} new alerts</span>
+            {registered && (
+              unreadCount > 0 ? (
+                <button
+                  type="button"
+                  className="venue-portal-muted"
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", font: "inherit" }}
+                  onClick={() => setView("alerts")}
+                >
+                  {unreadCount} new {unreadCount === 1 ? "alert" : "alerts"}
+                </button>
+              ) : (
+                <span className="venue-portal-muted">No new alerts</span>
+              )
+            )}
             <div className="venue-portal-avatar">{userInitial}</div>
           </div>
         </header>
 
         <main className="venue-portal-content">
-          {!registered ? (
+          {loadingState ? (
+            <p className="venue-portal-muted">Loading venue portal...</p>
+          ) : !registered ? (
             <div className="venue-portal-card" style={{ maxWidth: 520 }}>
               <h1 className="venue-portal-h venue-portal-title">Register your venue</h1>
               <p className="venue-portal-muted" style={{ marginTop: 6 }}>
                 Register a venue to manage courts, bookings, and pricing.
               </p>
               <form
+                noValidate
                 onSubmit={async (e) => {
                   e.preventDefault();
                   setPortalError("");
+                  const errors = validateMandatoryFields({
+                    name: regForm.name,
+                    address: regForm.address,
+                    contact_number: regForm.contact_number,
+                  });
+                  if (Object.keys(errors).length > 0) {
+                    setRegErrors(errors);
+                    return;
+                  }
+                  setRegErrors({});
                   try {
                     const created = await api("/api/venues/portal/state/", {
                       method: "POST",
@@ -262,6 +281,14 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                         ...p,
                         name: created.venue.name,
                         address: created.venue.address,
+                        latitude:
+                          created.venue.latitude != null
+                            ? Number(created.venue.latitude)
+                            : null,
+                        longitude:
+                          created.venue.longitude != null
+                            ? Number(created.venue.longitude)
+                            : null,
                       }));
                     }
                     if (Array.isArray(created.courts)) setDbCourts(created.courts);
@@ -273,24 +300,50 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                 <label className="venue-portal-label">Venue name</label>
                 <input
                   className="venue-portal-input"
-                  required
                   value={regForm.name}
-                  onChange={(e) => setRegForm((f) => ({ ...f, name: e.target.value }))}
+                  onChange={(e) => {
+                    setRegForm((f) => ({ ...f, name: e.target.value }));
+                    if (regErrors.name) setRegErrors((prev) => ({ ...prev, name: "" }));
+                  }}
                 />
+                <FieldError message={regErrors.name} />
                 <label className="venue-portal-label">Address</label>
                 <input
                   className="venue-portal-input"
-                  required
                   value={regForm.address}
-                  onChange={(e) => setRegForm((f) => ({ ...f, address: e.target.value }))}
+                  onChange={(e) => {
+                    setRegForm((f) => ({ ...f, address: e.target.value }));
+                    if (regErrors.address) setRegErrors((prev) => ({ ...prev, address: "" }));
+                  }}
                 />
+                <FieldError message={regErrors.address} />
+                <label className="venue-portal-label">Pin location on map</label>
+                <Suspense fallback={<p className="venue-portal-muted">Loading map...</p>}>
+                  <LocationPicker
+                    addressText={regForm.address}
+                    onAddressTextChange={(addr) => {
+                      setRegForm((f) => ({ ...f, address: addr }));
+                      if (regErrors.address) setRegErrors((prev) => ({ ...prev, address: "" }));
+                    }}
+                    latitude={regForm.latitude}
+                    longitude={regForm.longitude}
+                    onLocationChange={({ latitude, longitude }) =>
+                      setRegForm((f) => ({ ...f, latitude, longitude }))
+                    }
+                  />
+                </Suspense>
                 <label className="venue-portal-label">Contact phone</label>
                 <input
                   className="venue-portal-input"
-                  required
                   value={regForm.contact_number}
-                  onChange={(e) => setRegForm((f) => ({ ...f, contact_number: e.target.value }))}
+                  onChange={(e) => {
+                    setRegForm((f) => ({ ...f, contact_number: e.target.value }));
+                    if (regErrors.contact_number) {
+                      setRegErrors((prev) => ({ ...prev, contact_number: "" }));
+                    }
+                  }}
                 />
+                <FieldError message={regErrors.contact_number} />
                 <button type="submit" className="venue-portal-btn" style={{ marginTop: 18 }}>
                   Register venue
                 </button>
@@ -318,17 +371,21 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                     Next bookings
                   </div>
                   <div className="venue-portal-list">
-                    {bookings.slice(0, 4).map((b) => (
-                      <div className="venue-portal-row" key={b.id}>
-                        <span>
-                          {b.time} · {b.who}
-                        </span>
-                        <span className="venue-portal-muted">{b.court}</span>
-                        <span style={{ color: "#ff6500", fontWeight: 600 }}>
-                          {b.status}
-                        </span>
-                      </div>
-                    ))}
+                    {bookings.length === 0 ? (
+                      <div className="venue-portal-muted">No bookings yet.</div>
+                    ) : (
+                      bookings.slice(0, 4).map((b) => (
+                        <div className="venue-portal-row" key={b.id}>
+                          <span>
+                            {b.time} · {b.who}
+                          </span>
+                          <span className="venue-portal-muted">{b.court}</span>
+                          <span style={{ color: "#ff6500", fontWeight: 600 }}>
+                            {b.status}
+                          </span>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
                 <div className="venue-portal-card">
@@ -336,18 +393,18 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                     TRIVAMVIR games here
                   </div>
                   <div className="venue-portal-list">
-                    <div>
-                      Badminton doubles
-                      <div className="venue-portal-muted">
-                        Today 6:00 PM · 3/4 joined
-                      </div>
-                    </div>
-                    <div>
-                      Beginner singles ladder
-                      <div className="venue-portal-muted">
-                        Sat 8:00 AM · 2/4 joined
-                      </div>
-                    </div>
+                    {dbGames.length === 0 ? (
+                      <div className="venue-portal-muted">No games hosted at this venue yet.</div>
+                    ) : (
+                      dbGames.slice(0, 4).map((g) => (
+                        <div key={g.id}>
+                          {g.title}
+                          <div className="venue-portal-muted">
+                            {new Date(g.date_time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {g.confirmed_players || 1}/{g.max_players} joined
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -380,7 +437,12 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                   <span>Status</span>
                   <span>Actions</span>
                 </div>
-                {filteredBookings.map((b) => (
+                {filteredBookings.length === 0 ? (
+                  <div style={{ padding: 18 }} className="venue-portal-muted">
+                    No bookings found.
+                  </div>
+                ) : (
+                  filteredBookings.map((b) => (
                   <div className="venue-portal-table-row" key={b.id}>
                     <span>{b.who}</span>
                     <span>
@@ -396,23 +458,16 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                         type="button"
                         className="venue-portal-btn-sm primary"
                         onClick={async () => {
-                          if (b.isDb) {
-                            try {
-                              const updated = await api(`/api/bookings/${b.id}/manage/`, {
-                                method: "PATCH",
-                                body: { status: "confirmed" },
-                              });
-                              setDbBookings((prev) =>
-                                prev.map((item) => (item.id === b.id ? { ...item, ...updated } : item))
-                              );
-                            } catch (err) {
-                              setPortalError(err.message);
-                            }
-                          } else {
-                            setBookingStatuses((prev) => ({
-                              ...prev,
-                              [b.id]: "Confirmed",
-                            }));
+                          try {
+                            const updated = await api(`/api/bookings/${b.id}/manage/`, {
+                              method: "PATCH",
+                              body: { status: "confirmed" },
+                            });
+                            setDbBookings((prev) =>
+                              prev.map((item) => (item.id === b.id ? { ...item, ...updated } : item))
+                            );
+                          } catch (err) {
+                            setPortalError(err.message);
                           }
                         }}
                       >
@@ -422,23 +477,16 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                         type="button"
                         className="venue-portal-btn-sm secondary"
                         onClick={async () => {
-                          if (b.isDb) {
-                            try {
-                              const updated = await api(`/api/bookings/${b.id}/manage/`, {
-                                method: "PATCH",
-                                body: { status: "cancelled" },
-                              });
-                              setDbBookings((prev) =>
-                                prev.map((item) => (item.id === b.id ? { ...item, ...updated } : item))
-                              );
-                            } catch (err) {
-                              setPortalError(err.message);
-                            }
-                          } else {
-                            setBookingStatuses((prev) => ({
-                              ...prev,
-                              [b.id]: "Cancelled",
-                            }));
+                          try {
+                            const updated = await api(`/api/bookings/${b.id}/manage/`, {
+                              method: "PATCH",
+                              body: { status: "cancelled" },
+                            });
+                            setDbBookings((prev) =>
+                              prev.map((item) => (item.id === b.id ? { ...item, ...updated } : item))
+                            );
+                          } catch (err) {
+                            setPortalError(err.message);
                           }
                         }}
                       >
@@ -446,7 +494,8 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                       </button>
                     </span>
                   </div>
-                ))}
+                  ))
+                )}
               </div>
             </>
           )}
@@ -470,48 +519,47 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                     </span>
                   ))}
                 </div>
-                {COURTS_LIST.map((court, r) => (
-                  <div className="venue-portal-avail-row" key={court}>
-                    <b style={{ fontSize: 14 }}>{court}</b>
-                    {SLOTS.map((_, c) => {
-                      const key = `${r}-${c}`;
-                      const state = grid[key] || "open";
-                      const label =
-                        state === "open"
-                          ? "Free"
-                          : state === "blocked"
-                          ? "Blocked"
-                          : "Booked";
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          className={`venue-portal-slot ${state}`}
-                          onClick={async () => {
-                            if (state !== "booked") {
+                {courts.length === 0 ? (
+                  <p className="venue-portal-muted" style={{ marginTop: 12 }}>
+                    Add courts in Facilities to manage slot availability.
+                  </p>
+                ) : (
+                  courts.map((court) => (
+                    <div className="venue-portal-avail-row" key={court.id || court.n}>
+                      <b style={{ fontSize: 14 }}>{court.n}</b>
+                      {SLOTS.map((slot) => {
+                        const key = `${court.n}::${slot}`;
+                        const state = grid[key] || "open";
+                        const label = state === "blocked" ? "Blocked" : "Free";
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            className={`venue-portal-slot ${state}`}
+                            onClick={async () => {
                               const nextState = state === "open" ? "blocked" : "open";
                               setGrid((prev) => ({ ...prev, [key]: nextState }));
                               try {
                                 await api("/api/venues/portal/availability/", {
                                   method: "POST",
                                   body: {
-                                    court_label: court,
-                                    slot_label: SLOTS[c],
+                                    court_label: court.n,
+                                    slot_label: slot,
                                     is_blocked: nextState === "blocked",
                                   },
                                 });
                               } catch (err) {
                                 setPortalError(err.message);
                               }
-                            }
-                          }}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))
+                )}
               </div>
             </>
           )}
@@ -519,73 +567,129 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
           {view === "facilities" && (
             <>
               <div className="venue-portal-facilities-grid">
-                {courts.map((c) => (
-                  <div className="venue-portal-card" key={c.n}>
-                    <div
-                      style={{
-                        color: "#ff6500",
-                        fontSize: 12,
-                        fontWeight: 600,
-                        letterSpacing: "0.06em",
-                        textTransform: "uppercase",
-                      }}
-                    >
-                      {c.sport}
+                {courts.length === 0 ? (
+                  <p className="venue-portal-muted">No courts added yet.</p>
+                ) : (
+                  courts.map((c) => (
+                    <div className="venue-portal-card" key={c.id || c.n}>
+                      <div
+                        style={{
+                          color: "#ff6500",
+                          fontSize: 12,
+                          fontWeight: 600,
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        {c.sport}
+                      </div>
+                      <div
+                        className="venue-portal-h"
+                        style={{ fontSize: 20, marginTop: 6 }}
+                      >
+                        {c.n}
+                      </div>
+                      <div className="venue-portal-muted" style={{ marginTop: 4 }}>
+                        {c.d}
+                      </div>
+                      <div style={{ marginTop: 12, fontWeight: 600 }}>
+                        {c.price} per hour
+                      </div>
+                      {c.id && (
+                        <button
+                          type="button"
+                          className="venue-portal-btn-sm secondary"
+                          style={{ marginTop: 12 }}
+                          onClick={async () => {
+                            try {
+                              await api(`/api/venues/portal/courts/${c.id}/`, { method: "DELETE" });
+                              setDbCourts((prev) => prev.filter((item) => item.id !== c.id));
+                            } catch (err) {
+                              setPortalError(err.message);
+                            }
+                          }}
+                        >
+                          Remove
+                        </button>
+                      )}
                     </div>
-                    <div
-                      className="venue-portal-h"
-                      style={{ fontSize: 20, marginTop: 6 }}
-                    >
-                      {c.n}
-                    </div>
-                    <div className="venue-portal-muted" style={{ marginTop: 4 }}>
-                      {c.d}
-                    </div>
-                    <div style={{ marginTop: 12, fontWeight: 600 }}>
-                      {c.price} per hour
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
-              <button
-                type="button"
-                className="venue-portal-btn"
-                style={{ marginTop: 18 }}
-                onClick={async () => {
-                  const extra = dbCourts.find((c) => c.name === "Table 1");
-                  if (extra) {
-                    try {
-                      await api(`/api/venues/portal/courts/${extra.id}/`, { method: "DELETE" });
-                      setDbCourts((prev) => prev.filter((c) => c.id !== extra.id));
-                      setAddedFacility(false);
-                    } catch (err) {
-                      setPortalError(err.message);
-                    }
-                  } else if (dbCourts.length) {
+              {showAddCourt ? (
+                <form
+                  className="venue-portal-card"
+                  style={{ marginTop: 18, maxWidth: 460 }}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newCourt.name.trim()) return;
+                    setPortalError("");
                     try {
                       const created = await api("/api/venues/portal/courts/", {
                         method: "POST",
                         body: {
-                          name: "Table 1",
-                          sport: "Table tennis",
-                          surface: "Indoor, two tables",
-                          price_per_hour: 250,
+                          name: newCourt.name.trim(),
+                          sport: newCourt.sport.trim() || "Badminton",
+                          surface: newCourt.surface.trim() || "Indoor",
+                          price_per_hour: Number(newCourt.price_per_hour) || 400,
                         },
                       });
                       setDbCourts((prev) => [...prev, created]);
-                      setAddedFacility(true);
+                      setNewCourt({ name: "", sport: "Badminton", surface: "Indoor, wooden floor", price_per_hour: "400" });
+                      setShowAddCourt(false);
                     } catch (err) {
                       setPortalError(err.message);
                     }
-                  } else {
-                    setAddedFacility((prev) => !prev);
-                  }
-                }}
-              >
-                {dbCourts.some((c) => c.name === "Table 1") || addedFacility
-                  ? "Remove Table 1"
-                  : "Add facility"}
-              </button>
+                  }}
+                >
+                  <label className="venue-portal-label" style={{ marginTop: 0 }}>Court / facility name</label>
+                  <input
+                    className="venue-portal-input"
+                    placeholder="e.g. Court 4 or Table 1"
+                    value={newCourt.name}
+                    onChange={(e) => setNewCourt((f) => ({ ...f, name: e.target.value }))}
+                  />
+                  <label className="venue-portal-label">Sport</label>
+                  <input
+                    className="venue-portal-input"
+                    value={newCourt.sport}
+                    onChange={(e) => setNewCourt((f) => ({ ...f, sport: e.target.value }))}
+                  />
+                  <label className="venue-portal-label">Surface / details</label>
+                  <input
+                    className="venue-portal-input"
+                    value={newCourt.surface}
+                    onChange={(e) => setNewCourt((f) => ({ ...f, surface: e.target.value }))}
+                  />
+                  <label className="venue-portal-label">Price per hour (₹)</label>
+                  <input
+                    className="venue-portal-input"
+                    type="number"
+                    min="0"
+                    value={newCourt.price_per_hour}
+                    onChange={(e) => setNewCourt((f) => ({ ...f, price_per_hour: e.target.value }))}
+                  />
+                  <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+                    <button type="submit" className="venue-portal-btn">Save court</button>
+                    <button
+                      type="button"
+                      className="venue-portal-btn-sm secondary"
+                      onClick={() => setShowAddCourt(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  className="venue-portal-btn"
+                  style={{ marginTop: 18 }}
+                  onClick={() => setShowAddCourt(true)}
+                >
+                  Add facility
+                </button>
+              )}
             </>
           )}
 
@@ -699,47 +803,59 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
               className="venue-portal-card venue-portal-card-flush"
               style={{ marginTop: 18, maxWidth: 820 }}
             >
-              {GAME_LISTINGS.map(([title, timeText, joined]) => {
-                const isFeatured = !!featured[title];
-                return (
-                  <div
-                    key={title}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 12,
-                      padding: "14px 16px",
-                      borderBottom: "1px solid #1a1a1a",
-                      fontSize: 14,
-                    }}
-                  >
-                    <span>
-                      {title}
-                      <div className="venue-portal-muted">{timeText}</div>
-                    </span>
-                    <span style={{ color: "#a3a3a3" }}>{joined} joined</span>
-                    <button
-                      type="button"
-                      className={`venue-portal-btn-sm ${
-                        isFeatured ? "secondary" : "primary"
-                      }`}
-                      style={
-                        isFeatured
-                          ? { color: "#ff6500", borderColor: "#ff6500" }
-                          : undefined
-                      }
-                      onClick={() => {
-                        const next = { ...featured, [title]: !isFeatured };
-                        setFeatured(next);
-                        patchPortalState({ featured_games: next });
+              {dbGames.length === 0 ? (
+                <div style={{ padding: 18 }} className="venue-portal-muted">
+                  No TRIVAMVIR games are currently listed at this venue.
+                </div>
+              ) : (
+                dbGames.map((game) => {
+                  const key = String(game.id);
+                  const isFeatured = !!featured[key];
+                  const joined = `${game.confirmed_players || 1}/${game.max_players}`;
+                  const timeText = new Date(game.date_time).toLocaleString([], {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  });
+                  return (
+                    <div
+                      key={game.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                        padding: "14px 16px",
+                        borderBottom: "1px solid #1a1a1a",
+                        fontSize: 14,
                       }}
                     >
-                      {isFeatured ? "Featured" : "Feature this game"}
-                    </button>
-                  </div>
-                );
-              })}
+                      <span>
+                        {game.title}
+                        <div className="venue-portal-muted">{timeText}</div>
+                      </span>
+                      <span className="venue-portal-muted">{joined} joined</span>
+                      <button
+                        type="button"
+                        className={`venue-portal-btn-sm ${
+                          isFeatured ? "secondary" : "primary"
+                        }`}
+                        style={
+                          isFeatured
+                            ? { color: "#ff6500", borderColor: "#ff6500" }
+                            : undefined
+                        }
+                        onClick={() => {
+                          const next = { ...featured, [key]: !isFeatured };
+                          setFeatured(next);
+                          patchPortalState({ featured_games: next });
+                        }}
+                      >
+                        {isFeatured ? "Featured" : "Feature this game"}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
             </div>
           )}
 
@@ -809,6 +925,8 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                     await patchPortalState({
                       name: venueProfile.name,
                       address: venueProfile.address,
+                      latitude: venueProfile.latitude,
+                      longitude: venueProfile.longitude,
                       opening_hours_text: venueProfile.hours,
                       amenities: venueProfile.amenities,
                     });
@@ -819,79 +937,117 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                 </button>
               </div>
               <div className="venue-portal-card">
-                <div className="venue-portal-muted">Map pin</div>
-                <div className="venue-portal-map-placeholder">
-                  <div className="venue-portal-map-pin" />
-                </div>
+                <div className="venue-portal-muted" style={{ marginBottom: 10 }}>Map pin</div>
+                <Suspense fallback={<p className="venue-portal-muted">Loading map...</p>}>
+                  <LocationPicker
+                    addressText={venueProfile.address}
+                    onAddressTextChange={(addr) => {
+                      setSavedProfile(false);
+                      setVenueProfile((p) => ({ ...p, address: addr }));
+                    }}
+                    latitude={venueProfile.latitude}
+                    longitude={venueProfile.longitude}
+                    onLocationChange={({ latitude, longitude }) => {
+                      setSavedProfile(false);
+                      setVenueProfile((p) => ({ ...p, latitude, longitude }));
+                    }}
+                  />
+                </Suspense>
                 <div className="venue-portal-muted" style={{ marginTop: 10 }}>
-                  Drag the pin to adjust the venue location. Illustrative map.
+                  Click the map or drag the pin to adjust the venue location, then click Save changes.
                 </div>
               </div>
             </div>
           )}
 
-          {view === "analytics" && (
-            <div className="venue-portal-two-col">
-              <div className="venue-portal-card">
-                <div className="venue-portal-h" style={{ fontSize: 17 }}>
-                  Revenue this week (thousands of rupees)
-                </div>
-                <div className="venue-portal-bars">
-                  {REVENUE_BARS.map(([day, val]) => (
-                    <div className="venue-portal-bar-col" key={day}>
-                      <span className="venue-portal-muted">{val}</span>
-                      <div
-                        className="venue-portal-bar"
-                        style={{ height: `${Math.round((val / 16) * 180)}px` }}
-                      />
-                      <span className="venue-portal-muted">{day}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="venue-portal-card">
-                <div className="venue-portal-h" style={{ fontSize: 17 }}>
-                  Most booked sports
-                </div>
-                <div
-                  style={{
-                    marginTop: 14,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 14,
-                    fontSize: 14,
-                  }}
-                >
-                  {[
-                    ["Badminton", 78],
-                    ["Table tennis", 44],
-                    ["Squash", 21],
-                  ].map(([sport, pct]) => (
-                    <div key={sport}>
-                      {sport}
-                      <div
-                        style={{
-                          height: 6,
-                          background: "#292929",
-                          borderRadius: 3,
-                          marginTop: 6,
-                        }}
-                      >
+          {view === "analytics" && (() => {
+            const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            const dayTotals = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
+            bookings
+              .filter((b) => b.rawStatus === "confirmed" && b.bookingDate)
+              .forEach((b) => {
+                const day = dayNames[new Date(`${b.bookingDate}T00:00:00`).getDay()];
+                if (day && dayTotals[day] !== undefined) {
+                  dayTotals[day] += b.totalPrice;
+                }
+              });
+            const bars = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => [d, dayTotals[d]]);
+            const maxBar = Math.max(1, ...bars.map(([, val]) => val));
+
+            const sportCounts = {};
+            courts.forEach((c) => {
+              sportCounts[c.sport] = (sportCounts[c.sport] || 0) + 1;
+            });
+            const totalCourts = Math.max(1, courts.length);
+            const sportRows = Object.entries(sportCounts).map(([sport, count]) => [
+              sport,
+              Math.round((count / totalCourts) * 100),
+            ]);
+
+            return (
+              <div className="venue-portal-two-col">
+                <div className="venue-portal-card">
+                  <div className="venue-portal-h" style={{ fontSize: 17 }}>
+                    Confirmed revenue by weekday (₹)
+                  </div>
+                  <div className="venue-portal-bars">
+                    {bars.map(([day, val]) => (
+                      <div className="venue-portal-bar-col" key={day}>
+                        <span className="venue-portal-muted">{val}</span>
                         <div
-                          style={{
-                            width: `${pct}%`,
-                            height: 6,
-                            background: "#ff6500",
-                            borderRadius: 3,
-                          }}
+                          className="venue-portal-bar"
+                          style={{ height: `${Math.max(4, Math.round((val / maxBar) * 180))}px` }}
                         />
+                        <span className="venue-portal-muted">{day}</span>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                </div>
+                <div className="venue-portal-card">
+                  <div className="venue-portal-h" style={{ fontSize: 17 }}>
+                    Courts by sport
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 14,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 14,
+                      fontSize: 14,
+                    }}
+                  >
+                    {sportRows.length === 0 ? (
+                      <div className="venue-portal-muted">No courts configured yet.</div>
+                    ) : (
+                      sportRows.map(([sport, pct]) => (
+                        <div key={sport}>
+                          {sport} ({pct}%)
+                          <div
+                            className="venue-portal-bar-track"
+                            style={{
+                              height: 6,
+                              background: "#292929",
+                              borderRadius: 3,
+                              marginTop: 6,
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${pct}%`,
+                                height: 6,
+                                background: "#ff6500",
+                                borderRadius: 3,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {view === "alerts" && (
             <div
@@ -903,22 +1059,33 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
                 maxWidth: 720,
               }}
             >
-              {ALERTS.map(([title, desc], idx) => {
-                const isRead = !!readAlerts[idx];
-                return (
+              {dbNotifications.length === 0 ? (
+                <p className="venue-portal-muted">No notifications yet.</p>
+              ) : (
+                dbNotifications.map((n) => (
                   <button
-                    key={title}
+                    key={n.id}
                     type="button"
-                    className={`venue-portal-alert-btn ${isRead ? "read" : ""}`}
-                    onClick={() =>
-                      setReadAlerts((prev) => ({ ...prev, [idx]: true }))
-                    }
+                    className={`venue-portal-alert-btn ${n.is_read ? "read" : ""}`}
+                    onClick={async () => {
+                      if (n.is_read) return;
+                      try {
+                        const updated = await api(`/api/notifications/${n.id}/read/`, {
+                          method: "PATCH",
+                        });
+                        setDbNotifications((prev) =>
+                          prev.map((item) => (item.id === n.id ? updated : item))
+                        );
+                      } catch (err) {
+                        setPortalError(err.message);
+                      }
+                    }}
                   >
-                    <b style={{ fontSize: 14 }}>{title}</b>
-                    <div style={{ fontSize: 13, marginTop: 4 }}>{desc}</div>
+                    <b style={{ fontSize: 14 }}>{n.title}</b>
+                    <div style={{ fontSize: 13, marginTop: 4 }}>{n.message}</div>
                   </button>
-                );
-              })}
+                ))
+              )}
             </div>
           )}
 

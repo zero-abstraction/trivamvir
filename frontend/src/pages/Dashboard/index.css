@@ -25,14 +25,10 @@
   padding: 0;
   color: #A3A3A3;
   font-size: 13px;
-  cursor: pointer;
+  cursor: default;
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.location-badge:hover {
-  color: #FFFFFF;
 }
 
 .discover-greeting {
@@ -100,7 +96,24 @@
 }
 
 .search-wrap {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
   margin-bottom: 14px;
+  transition: transform 0.2s ease;
+}
+
+.search-wrap.search-active {
+  transform: translateY(-1px);
+}
+
+.search-icon {
+  position: absolute;
+  left: 14px;
+  font-size: 14px;
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .search-input {
@@ -109,10 +122,56 @@
   background: #111111;
   border: 1px solid #292929;
   border-radius: 14px;
-  padding: 0 16px;
+  padding: 0 38px 0 38px;
   color: #FFFFFF;
   font-size: 14px;
   box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.search-wrap.search-active .search-input,
+.search-input:focus {
+  border-color: #FF6500;
+  background: #151515;
+  box-shadow: 0 0 0 3px rgba(255, 101, 0, 0.2), 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  border: none;
+  background: #242424;
+  color: #A3A3A3;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.search-clear-btn:hover {
+  background: #333333;
+  color: #FFFFFF;
+}
+
+.discover-header {
+  transition: opacity 0.2s ease;
+}
+
+.discover-header.search-dimmed {
+  opacity: 0.25;
+}
+
+.discover-dimmable {
+  transition: opacity 0.2s ease;
+}
+
+.discover-dimmable.dimmed {
+  opacity: 0.22;
 }
 
 .chips-scroller {
@@ -702,6 +761,7 @@
 .menu-drawer-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 32px;
   padding: 0 12px;
@@ -1055,4 +1115,73 @@
   line-height: 1.5;
   margin-top: 6px;
   text-align: left;
+}
+
+.profile-hero {
+  position: relative;
+  margin-bottom: 40px;
+}
+
+.profile-banner-box {
+  width: 100%;
+  height: 130px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1a1a1a 0%, #2a180d 100%);
+  border: 1px solid #292929;
+}
+
+.profile-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-hero-avatar {
+  position: absolute;
+  left: 16px;
+  bottom: -28px;
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+  background: #111111;
+  border: 3px solid #ff6500;
+  color: #ff6500;
+  font-weight: 700;
+  font-size: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.profile-hero-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-identity-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.profile-bio-box {
+  background: #0A0A0A;
+  border: 1px solid #292929;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #D4D4D4;
+  margin: 0 0 16px;
+}
+
+.verified-badge {
+  color: #FF6500;
+  border-color: #FF6500;
 }

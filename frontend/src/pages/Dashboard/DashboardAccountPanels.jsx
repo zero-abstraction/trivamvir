@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { API_BASE, api } from "../../api";
+import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
+
+const LocationPicker = lazy(() => import("../../components/LocationPicker"));
 
 const listFrom = (data) => (
   Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : []
@@ -184,6 +187,10 @@ export function AccountPanel({ onBack }) {
     };
   }, []);
 
+  const [supportErrors, setSupportErrors] = useState({});
+  const [blockError, setBlockError] = useState("");
+  const [reportError, setReportError] = useState("");
+
   const submitSafetyAction = async (event, endpoint, payload, update) => {
     event.preventDefault();
     setError("");
@@ -198,6 +205,16 @@ export function AccountPanel({ onBack }) {
   };
 
   const submitSupport = async (event) => {
+    event.preventDefault();
+    const errors = validateMandatoryFields({
+      supportSubject,
+      supportMessage,
+    });
+    if (Object.keys(errors).length > 0) {
+      setSupportErrors(errors);
+      return;
+    }
+    setSupportErrors({});
     const saved = await submitSafetyAction(
       event,
       "/api/support/",
@@ -234,12 +251,25 @@ export function AccountPanel({ onBack }) {
         <p className="panel-hint">Payments are not configured, so membership cannot be purchased in this prototype.</p>
       </article>
 
-      <form className="panel-form panel-form-stacked" onSubmit={(event) => submitSafetyAction(
-        event,
-        "/api/safety/block/",
-        { blocked: Number(blockedUserId) },
-        setBlocked,
-      )}>
+      <form
+        className="panel-form panel-form-stacked"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          const errors = validateMandatoryFields({ blockedUserId });
+          if (errors.blockedUserId) {
+            setBlockError(errors.blockedUserId);
+            return;
+          }
+          setBlockError("");
+          submitSafetyAction(
+            event,
+            "/api/safety/block/",
+            { blocked: Number(blockedUserId) },
+            setBlocked,
+          );
+        }}
+      >
         <h3 className="game-card-title">Block a player</h3>
         <input
           className="auth-input"
@@ -247,18 +277,34 @@ export function AccountPanel({ onBack }) {
           min="1"
           placeholder="Player account ID"
           value={blockedUserId}
-          onChange={(event) => setBlockedUserId(event.target.value)}
-          required
+          onChange={(event) => {
+            setBlockedUserId(event.target.value);
+            if (blockError) setBlockError("");
+          }}
         />
+        <FieldError message={blockError} />
         <button className="btn-secondary" type="submit">Block player</button>
       </form>
 
-      <form className="panel-form panel-form-stacked" onSubmit={(event) => submitSafetyAction(
-        event,
-        "/api/safety/report/",
-        { reported_user: Number(reportedUserId), reason: reportReason },
-        setReports,
-      )}>
+      <form
+        className="panel-form panel-form-stacked"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          const errors = validateMandatoryFields({ reportedUserId });
+          if (errors.reportedUserId) {
+            setReportError(errors.reportedUserId);
+            return;
+          }
+          setReportError("");
+          submitSafetyAction(
+            event,
+            "/api/safety/report/",
+            { reported_user: Number(reportedUserId), reason: reportReason },
+            setReports,
+          );
+        }}
+      >
         <h3 className="game-card-title">Report a player</h3>
         <input
           className="auth-input"
@@ -266,9 +312,12 @@ export function AccountPanel({ onBack }) {
           min="1"
           placeholder="Player account ID"
           value={reportedUserId}
-          onChange={(event) => setReportedUserId(event.target.value)}
-          required
+          onChange={(event) => {
+            setReportedUserId(event.target.value);
+            if (reportError) setReportError("");
+          }}
         />
+        <FieldError message={reportError} />
         <select
           className="auth-input"
           value={reportReason}
@@ -281,24 +330,34 @@ export function AccountPanel({ onBack }) {
         <button className="btn-secondary" type="submit">Submit report</button>
       </form>
 
-      <form className="panel-form panel-form-stacked" onSubmit={submitSupport}>
+      <form className="panel-form panel-form-stacked" onSubmit={submitSupport} noValidate>
         <h3 className="game-card-title">Help & support</h3>
         <input
           className="auth-input"
           maxLength={150}
           placeholder="Subject"
           value={supportSubject}
-          onChange={(event) => setSupportSubject(event.target.value)}
-          required
+          onChange={(event) => {
+            setSupportSubject(event.target.value);
+            if (supportErrors.supportSubject) {
+              setSupportErrors((prev) => ({ ...prev, supportSubject: "" }));
+            }
+          }}
         />
+        <FieldError message={supportErrors.supportSubject} />
         <textarea
           className="auth-input"
           maxLength={5000}
           placeholder="How can we help?"
           value={supportMessage}
-          onChange={(event) => setSupportMessage(event.target.value)}
-          required
+          onChange={(event) => {
+            setSupportMessage(event.target.value);
+            if (supportErrors.supportMessage) {
+              setSupportErrors((prev) => ({ ...prev, supportMessage: "" }));
+            }
+          }}
         />
+        <FieldError message={supportErrors.supportMessage} />
         <button className="btn-primary" type="submit">Send to support</button>
       </form>
 
@@ -323,6 +382,8 @@ export function VenueOwnerPanel({ onBack }) {
   const [venueForm, setVenueForm] = useState({
     name: "",
     address: "",
+    latitude: null,
+    longitude: null,
     contact_number: "",
     opening_time: "06:00",
     closing_time: "22:00",
@@ -330,6 +391,7 @@ export function VenueOwnerPanel({ onBack }) {
     number_of_courts: "1",
     sports_offered: "badminton",
   });
+  const [venueFieldErrors, setVenueFieldErrors] = useState({});
 
   const refresh = async () => {
     const [venueData, bookingData] = await Promise.all([
@@ -347,6 +409,21 @@ export function VenueOwnerPanel({ onBack }) {
   const createVenue = async (event) => {
     event.preventDefault();
     setError("");
+    const errors = validateMandatoryFields({
+      name: venueForm.name,
+      address: venueForm.address,
+      contact_number: venueForm.contact_number,
+      opening_time: venueForm.opening_time,
+      closing_time: venueForm.closing_time,
+      number_of_courts: venueForm.number_of_courts,
+      price_per_hour: venueForm.price_per_hour,
+      sports_offered: venueForm.sports_offered,
+    });
+    if (Object.keys(errors).length > 0) {
+      setVenueFieldErrors(errors);
+      return;
+    }
+    setVenueFieldErrors({});
     try {
       const venue = await api("/api/venues/", {
         method: "POST",
@@ -357,7 +434,14 @@ export function VenueOwnerPanel({ onBack }) {
         },
       });
       setVenues((current) => [venue, ...current]);
-      setVenueForm((current) => ({ ...current, name: "", address: "", contact_number: "" }));
+      setVenueForm((current) => ({
+        ...current,
+        name: "",
+        address: "",
+        latitude: null,
+        longitude: null,
+        contact_number: "",
+      }));
     } catch (requestError) {
       setError(requestError.message);
     }
@@ -383,15 +467,39 @@ export function VenueOwnerPanel({ onBack }) {
       <BackButton onBack={onBack} />
       <h2 className="section-title">Venue owner portal</h2>
       <p className="panel-hint">New venues remain unlisted until reviewed by an administrator.</p>
-      <form className="panel-form panel-form-stacked" onSubmit={createVenue}>
-        <input className="auth-input" placeholder="Venue name" required value={venueForm.name} onChange={(e) => setVenueForm({ ...venueForm, name: e.target.value })} />
-        <input className="auth-input" placeholder="Address" required value={venueForm.address} onChange={(e) => setVenueForm({ ...venueForm, address: e.target.value })} />
-        <input className="auth-input" placeholder="Contact number" required value={venueForm.contact_number} onChange={(e) => setVenueForm({ ...venueForm, contact_number: e.target.value })} />
-        <input className="auth-input" type="time" aria-label="Opening time" required value={venueForm.opening_time} onChange={(e) => setVenueForm({ ...venueForm, opening_time: e.target.value })} />
-        <input className="auth-input" type="time" aria-label="Closing time" required value={venueForm.closing_time} onChange={(e) => setVenueForm({ ...venueForm, closing_time: e.target.value })} />
-        <input className="auth-input" type="number" min="1" aria-label="Number of courts" required value={venueForm.number_of_courts} onChange={(e) => setVenueForm({ ...venueForm, number_of_courts: e.target.value })} />
-        <input className="auth-input" type="number" min="0" step="0.01" aria-label="Price per hour" required value={venueForm.price_per_hour} onChange={(e) => setVenueForm({ ...venueForm, price_per_hour: e.target.value })} />
-        <input className="auth-input" placeholder="Sports (comma-separated)" required value={venueForm.sports_offered} onChange={(e) => setVenueForm({ ...venueForm, sports_offered: e.target.value })} />
+      <form className="panel-form panel-form-stacked" onSubmit={createVenue} noValidate>
+        <input className="auth-input" placeholder="Venue name" value={venueForm.name} onChange={(e) => { setVenueForm({ ...venueForm, name: e.target.value }); if (venueFieldErrors.name) setVenueFieldErrors((prev) => ({ ...prev, name: "" })); }} />
+        <FieldError message={venueFieldErrors.name} />
+        <input className="auth-input" placeholder="Address" value={venueForm.address} onChange={(e) => { setVenueForm({ ...venueForm, address: e.target.value }); if (venueFieldErrors.address) setVenueFieldErrors((prev) => ({ ...prev, address: "" })); }} />
+        <FieldError message={venueFieldErrors.address} />
+        <Suspense fallback={<p className="panel-hint">Loading map...</p>}>
+          <LocationPicker
+            addressText={venueForm.address}
+            onAddressTextChange={(addr) => {
+              setVenueForm((current) => ({ ...current, address: addr }));
+              if (venueFieldErrors.address) {
+                setVenueFieldErrors((prev) => ({ ...prev, address: "" }));
+              }
+            }}
+            latitude={venueForm.latitude}
+            longitude={venueForm.longitude}
+            onLocationChange={({ latitude, longitude }) =>
+              setVenueForm((current) => ({ ...current, latitude, longitude }))
+            }
+          />
+        </Suspense>
+        <input className="auth-input" placeholder="Contact number" value={venueForm.contact_number} onChange={(e) => { setVenueForm({ ...venueForm, contact_number: e.target.value }); if (venueFieldErrors.contact_number) setVenueFieldErrors((prev) => ({ ...prev, contact_number: "" })); }} />
+        <FieldError message={venueFieldErrors.contact_number} />
+        <input className="auth-input" type="time" aria-label="Opening time" value={venueForm.opening_time} onChange={(e) => { setVenueForm({ ...venueForm, opening_time: e.target.value }); if (venueFieldErrors.opening_time) setVenueFieldErrors((prev) => ({ ...prev, opening_time: "" })); }} />
+        <FieldError message={venueFieldErrors.opening_time} />
+        <input className="auth-input" type="time" aria-label="Closing time" value={venueForm.closing_time} onChange={(e) => { setVenueForm({ ...venueForm, closing_time: e.target.value }); if (venueFieldErrors.closing_time) setVenueFieldErrors((prev) => ({ ...prev, closing_time: "" })); }} />
+        <FieldError message={venueFieldErrors.closing_time} />
+        <input className="auth-input" type="number" min="1" aria-label="Number of courts" value={venueForm.number_of_courts} onChange={(e) => { setVenueForm({ ...venueForm, number_of_courts: e.target.value }); if (venueFieldErrors.number_of_courts) setVenueFieldErrors((prev) => ({ ...prev, number_of_courts: "" })); }} />
+        <FieldError message={venueFieldErrors.number_of_courts} />
+        <input className="auth-input" type="number" min="0" step="0.01" aria-label="Price per hour" value={venueForm.price_per_hour} onChange={(e) => { setVenueForm({ ...venueForm, price_per_hour: e.target.value }); if (venueFieldErrors.price_per_hour) setVenueFieldErrors((prev) => ({ ...prev, price_per_hour: "" })); }} />
+        <FieldError message={venueFieldErrors.price_per_hour} />
+        <input className="auth-input" placeholder="Sports (comma-separated)" value={venueForm.sports_offered} onChange={(e) => { setVenueForm({ ...venueForm, sports_offered: e.target.value }); if (venueFieldErrors.sports_offered) setVenueFieldErrors((prev) => ({ ...prev, sports_offered: "" })); }} />
+        <FieldError message={venueFieldErrors.sports_offered} />
         <button className="btn-primary" type="submit">Submit venue for review</button>
       </form>
       <h3 className="section-title">My venues</h3>
@@ -447,9 +555,19 @@ export function OrganizerPanel({ onBack }) {
       .finally(() => setLoading(false));
   }, []);
 
+  const [orgErrors, setOrgErrors] = useState({});
+
   const saveOrganizer = async (event) => {
     event.preventDefault();
     setError("");
+    const errors = validateMandatoryFields({
+      organization_name: form.organization_name,
+    });
+    if (Object.keys(errors).length > 0) {
+      setOrgErrors(errors);
+      return;
+    }
+    setOrgErrors({});
     try {
       const data = await api(
         organizer ? "/api/organizers/me/" : "/api/organizers/register/",
@@ -468,8 +586,9 @@ export function OrganizerPanel({ onBack }) {
       {loading ? <p className="panel-empty">Loading organizer profile...</p> : (
         <>
           {organizer && <p className="panel-hint">Application status: {organizer.status}</p>}
-          <form className="panel-form panel-form-stacked" onSubmit={saveOrganizer}>
-            <input className="auth-input" placeholder="Organization name" required value={form.organization_name} onChange={(e) => setForm({ ...form, organization_name: e.target.value })} />
+          <form className="panel-form panel-form-stacked" onSubmit={saveOrganizer} noValidate>
+            <input className="auth-input" placeholder="Organization name" value={form.organization_name} onChange={(e) => { setForm({ ...form, organization_name: e.target.value }); if (orgErrors.organization_name) setOrgErrors((prev) => ({ ...prev, organization_name: "" })); }} />
+            <FieldError message={orgErrors.organization_name} />
             <textarea className="auth-input" placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             <input className="auth-input" type="email" placeholder="Contact email" value={form.contact_email} onChange={(e) => setForm({ ...form, contact_email: e.target.value })} />
             <input className="auth-input" placeholder="Contact number" value={form.contact_number} onChange={(e) => setForm({ ...form, contact_number: e.target.value })} />

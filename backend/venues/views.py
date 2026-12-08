@@ -155,11 +155,15 @@ class VenuePortalStateView(APIView):
                 {'detail': 'name, address, and contact_number are required.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        latitude = request.data.get('latitude')
+        longitude = request.data.get('longitude')
         venue = Venue.objects.create(
             owner=request.user,
             name=name,
             address=address,
             contact_number=contact_number,
+            latitude=latitude if latitude not in ('', None) else None,
+            longitude=longitude if longitude not in ('', None) else None,
             number_of_courts=3,
             sports_offered=request.data.get('sports_offered') or ['Badminton'],
             amenities=request.data.get('amenities', 'Parking, drinking water'),
@@ -191,7 +195,17 @@ class VenuePortalStateView(APIView):
                 {'detail': 'Register a venue first.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        venue_fields = ['name', 'address', 'opening_hours_text', 'amenities', 'contact_number', 'is_listed', 'accepts_direct_bookings']
+        venue_fields = [
+            'name',
+            'address',
+            'latitude',
+            'longitude',
+            'opening_hours_text',
+            'amenities',
+            'contact_number',
+            'is_listed',
+            'accepts_direct_bookings',
+        ]
         updated_venue_fields = []
         for field in venue_fields:
             if field in request.data:

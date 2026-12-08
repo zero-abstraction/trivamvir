@@ -1,0 +1,91 @@
+.location-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.location-picker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.location-picker-toolbar .auth-input {
+  flex: 1 1 220px;
+  margin-bottom: 0;
+  background: var(--bg-surface, #111111);
+  color: var(--text-primary, #ffffff);
+  border: 1px solid var(--border-color, #292929);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+.location-picker .btn-secondary {
+  background: var(--bg-surface, #111111);
+  color: var(--text-primary, #ffffff);
+  border: 1px solid var(--border-color, #292929);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.location-picker .panel-hint {
+  font-size: 12px;
+  color: var(--text-muted, #a3a3a3);
+}
+
+.location-picker .panel-error {
+  font-size: 12px;
+  color: #ef4444;
+}
+
+.location-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.location-suggestion-btn {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.location-suggestion-btn:hover,
+.location-suggestion-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.location-suggestion-banner,
+.location-map-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.location-map-frame {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.location-coords-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}

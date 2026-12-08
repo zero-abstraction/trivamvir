@@ -146,6 +146,11 @@ html[data-theme="light"] .app-viewport {
 }
 
 html[data-theme="light"] .discover-screen,
+html[data-theme="light"] .onboarding-screen,
+html[data-theme="light"] .auth-screen,
+html[data-theme="light"] .welcome-screen,
+html[data-theme="light"] .splash-screen,
+html[data-theme="light"] .login-success-screen,
 html[data-theme="light"] .screens-drawer,
 html[data-theme="light"] .modal-sheet,
 html[data-theme="light"] .tab-bar {
@@ -154,12 +159,23 @@ html[data-theme="light"] .tab-bar {
   border-color: #e5e7eb;
 }
 
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #6b7280;
+  opacity: 1;
+}
+
 html[data-theme="light"] .discover-greeting,
 html[data-theme="light"] .section-title,
 html[data-theme="light"] .game-card-title,
 html[data-theme="light"] .soon-title,
 html[data-theme="light"] .drawer-title,
 html[data-theme="light"] .modal-title,
+html[data-theme="light"] .modal-header h2,
+html[data-theme="light"] .onboard-title,
+html[data-theme="light"] .auth-title,
+html[data-theme="light"] .avatar-name,
+html[data-theme="light"] .info-row strong,
 html[data-theme="light"] .chat-message p,
 html[data-theme="light"] .chat-message strong {
   color: #111827;
@@ -173,6 +189,14 @@ html[data-theme="light"] .game-card-details,
 html[data-theme="light"] .panel-copy,
 html[data-theme="light"] .panel-hint,
 html[data-theme="light"] .panel-empty,
+html[data-theme="light"] .onboard-subtitle,
+html[data-theme="light"] .onboard-label,
+html[data-theme="light"] .auth-subtitle,
+html[data-theme="light"] .auth-label,
+html[data-theme="light"] .step-counter,
+html[data-theme="light"] .avatar-sub,
+html[data-theme="light"] .modal-sub,
+html[data-theme="light"] .onboard-banner-placeholder,
 html[data-theme="light"] .tab-item {
   color: #4b5563;
 }
@@ -184,6 +208,9 @@ html[data-theme="light"] .tab-item.active {
 html[data-theme="light"] .game-card,
 html[data-theme="light"] .soon-card,
 html[data-theme="light"] .search-bar,
+html[data-theme="light"] .search-input,
+html[data-theme="light"] .search-wrap.search-active .search-input,
+html[data-theme="light"] .search-input:focus,
 html[data-theme="light"] .filter-chip,
 html[data-theme="light"] .view-toggle,
 html[data-theme="light"] .tabs-menu-btn,
@@ -192,8 +219,24 @@ html[data-theme="light"] .profile-avatar-btn,
 html[data-theme="light"] .drawer-close,
 html[data-theme="light"] .drawer-item,
 html[data-theme="light"] .auth-input,
+html[data-theme="light"] .country-code,
+html[data-theme="light"] .onboard-input,
+html[data-theme="light"] .onboard-textarea,
+html[data-theme="light"] .onboard-banner-box,
+html[data-theme="light"] .avatar-row,
+html[data-theme="light"] .avatar-circle,
+html[data-theme="light"] .skill-pill,
+html[data-theme="light"] .sport-chip,
+html[data-theme="light"] .modal-info,
+html[data-theme="light"] .modal-input,
+html[data-theme="light"] .modal-select,
+html[data-theme="light"] .datetime-input,
+html[data-theme="light"] .avatar-circle-lg,
+html[data-theme="light"] .profile-hero-avatar,
+html[data-theme="light"] .profile-bio-box,
 html[data-theme="light"] .btn-secondary,
 html[data-theme="light"] .chat-message,
+html[data-theme="light"] .chat-input,
 html[data-theme="light"] .notification-card,
 html[data-theme="light"] .theme-flip-btn {
   background: #f8f9fa;
@@ -201,11 +244,45 @@ html[data-theme="light"] .theme-flip-btn {
   border-color: #e5e7eb;
 }
 
+html[data-theme="light"] .drawer-item:hover,
+html[data-theme="light"] .search-clear-btn,
+html[data-theme="light"] .view-toggle .toggle-btn.active {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+html[data-theme="light"] .progress-track {
+  background: #e5e7eb;
+}
+
+html[data-theme="light"] .profile-banner-box {
+  background: linear-gradient(135deg, #f3f4f6 0%, #fde8d8 100%);
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .location-suggestion-btn {
+  background: #f3f4f6;
+  color: #111827;
+  border-color: #d1d5db;
+}
+
+html[data-theme="light"] .location-suggestion-btn:hover,
+html[data-theme="light"] .location-suggestion-btn:focus-visible {
+  background: #e5e7eb;
+}
+
+html[data-theme="light"] .skill-pill.active {
+  background: #fff3eb;
+  color: #c2410c;
+  border-color: #ff6500;
+}
+
 html[data-theme="light"] .search-bar input {
   color: #111827;
 }
 
 html[data-theme="light"] .filter-chip.active,
+html[data-theme="light"] .sport-chip.selected,
 html[data-theme="light"] .toggle-btn.active {
   background: #ff6500;
   color: #000000;
@@ -251,12 +328,33 @@ html[data-theme="light"] .portal-textarea,
 html[data-theme="light"] .venue-portal-back-btn,
 html[data-theme="light"] .venue-portal-pill,
 html[data-theme="light"] .venue-portal-slot.open,
+html[data-theme="light"] .venue-portal-btn-sm.secondary,
 html[data-theme="light"] .venue-portal-alert-btn,
 html[data-theme="light"] .venue-portal-avatar,
 html[data-theme="light"] .venue-portal-stepper-btn {
   background: #f3f4f6;
   color: #111827;
   border-color: #d1d5db;
+}
+
+html[data-theme="light"] .venue-portal-slot.blocked,
+html[data-theme="light"] .venue-portal-toggle,
+html[data-theme="light"] .venue-portal-bar-track {
+  background: #e5e7eb;
+  color: #4b5563;
+}
+
+html[data-theme="light"] .venue-portal-alert-btn.read {
+  background: #ffffff;
+  color: #6b7280;
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .venue-portal-map-placeholder {
+  background-color: #f3f4f6;
+  background-image: linear-gradient(#e5e7eb 1px, transparent 1px),
+    linear-gradient(90deg, #e5e7eb 1px, transparent 1px);
+  color: #4b5563;
 }
 
 html[data-theme="light"] .venue-portal-pill.active {
@@ -269,4 +367,12 @@ html[data-theme="light"] .venue-portal-row,
 html[data-theme="light"] .venue-portal-table-row,
 html[data-theme="light"] .portal-row-flush {
   border-bottom-color: #e5e7eb;
+}
+
+.field-mandatory-error {
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 4px;
+  margin-bottom: 10px;
 }

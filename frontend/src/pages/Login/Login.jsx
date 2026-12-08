@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, getToken, saveSession } from "../../api";
+import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 import "./index.css";
 
 function Login() {
@@ -11,6 +12,7 @@ function Login() {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -23,11 +25,22 @@ function Login() {
   const handlePhoneChange = (e) => {
     const raw = e.target.value.replace(/[^0-9]/g, "").slice(0, 10);
     setPhone(raw);
+    if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: "" }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    const requiredFields = isRegister
+      ? { name, email, username, phone, password }
+      : { phone, password };
+    const errors = validateMandatoryFields(requiredFields);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+    setFieldErrors({});
 
     if (phone.length < 10) {
       setError("Please enter a valid 10-digit mobile number.");
@@ -94,7 +107,7 @@ function Login() {
         </p>
       </div>
 
-      <form className="auth-form" onSubmit={handleSubmit}>
+      <form className="auth-form" onSubmit={handleSubmit} noValidate>
         {isRegister && (
           <>
             <label className="auth-label">Full Name</label>
@@ -103,9 +116,12 @@ function Login() {
               className="auth-input"
               placeholder="e.g. Aarav Sharma"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
+              onChange={(e) => {
+                setName(e.target.value);
+                if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: "" }));
+              }}
             />
+            <FieldError message={fieldErrors.name} />
 
             <label className="auth-label">Email</label>
             <input
@@ -113,9 +129,12 @@ function Login() {
               className="auth-input"
               placeholder="aarav@example.com"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: "" }));
+              }}
             />
+            <FieldError message={fieldErrors.email} />
 
             <label className="auth-label">Username</label>
             <input
@@ -123,9 +142,12 @@ function Login() {
               className="auth-input"
               placeholder="aarav21"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (fieldErrors.username) setFieldErrors((prev) => ({ ...prev, username: "" }));
+              }}
             />
+            <FieldError message={fieldErrors.username} />
           </>
         )}
 
@@ -141,9 +163,9 @@ function Login() {
             className="auth-input phone-input"
             value={phone}
             onChange={handlePhoneChange}
-            required
           />
         </div>
+        <FieldError message={fieldErrors.phone} />
 
         <label className="auth-label">Password</label>
         <input
@@ -151,10 +173,13 @@ function Login() {
           className="auth-input"
           placeholder="Enter password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: "" }));
+          }}
           minLength={6}
-          required
         />
+        <FieldError message={fieldErrors.password} />
 
         {error && <div className="auth-error">{error}</div>}
 

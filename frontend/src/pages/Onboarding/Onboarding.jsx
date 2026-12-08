@@ -1,20 +1,57 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, getToken } from "../../api";
+import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 import "./index.css";
+
+const LocationPicker = lazy(() => import("../../components/LocationPicker"));
+
+function readImageAsDataUrl(file, maxWidth, maxHeight) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width, maxHeight / img.height);
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = () => reject(new Error("Could not process the selected image."));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error("Could not read the selected file."));
+    reader.readAsDataURL(file);
+  });
+}
 
 function Onboarding() {
   const navigate = useNavigate();
   const [sports, setSports] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeMediaMenu, setActiveMediaMenu] = useState(null); // "avatar" | "banner" | null
+  const avatarCameraRef = useRef(null);
+  const avatarDeviceRef = useRef(null);
+  const bannerCameraRef = useRef(null);
+  const bannerDeviceRef = useRef(null);
   const [form, setForm] = useState({
     full_name: "",
     city: "",
+    latitude: null,
+    longitude: null,
     skill_level: "intermediate",
     gender: "prefer_not_to_say",
+    profile_picture: "",
+    profile_banner: "",
     bio: "",
     preferred_sports: [],
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -34,8 +71,12 @@ function Onboarding() {
           ...previous,
           full_name: profile?.full_name || "",
           city: profile?.city || "",
+          latitude: profile?.latitude != null ? Number(profile.latitude) : null,
+          longitude: profile?.longitude != null ? Number(profile.longitude) : null,
           skill_level: profile?.skill_level || "intermediate",
           gender: profile?.gender || "prefer_not_to_say",
+          profile_picture: profile?.profile_picture || "",
+          profile_banner: profile?.profile_banner || "",
           bio: profile?.bio || "",
           preferred_sports:
             Array.isArray(profile?.preferred_sports) && profile.preferred_sports.length
@@ -71,10 +112,15 @@ function Onboarding() {
     e.preventDefault();
     setError("");
 
-    if (!form.full_name.trim() || !form.city.trim()) {
-      setError("Please provide your full name and city.");
+    const errors = validateMandatoryFields({
+      full_name: form.full_name,
+      city: form.city,
+    });
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       return;
     }
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -90,30 +136,147 @@ function Onboarding() {
     }
   };
 
+  const handleImagePick = async (field, event, maxW, maxH) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    setActiveMediaMenu(null);
+    if (!file) return;
+    setError("");
+    try {
+      const dataUrl = await readImageAsDataUrl(file, maxW, maxH);
+      setForm((prev) => ({ ...prev, [field]: dataUrl }));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const initial = form.full_name ? form.full_name.trim().charAt(0).toUpperCase() : "A";
 
   return (
     <div className="app-viewport onboarding-screen">
       {/* Step progress bar */}
       <div className="progress-track">
-        <div className="progress-fill" style={{ width: "75%" }}></div>
+        <div className="progress-fill" style={{ width: "100%" }}></div>
       </div>
-      <div className="step-counter">Step 1 of 2 · Player onboarding</div>
+      <div className="step-counter">Step 2 of 2 · Player onboarding</div>
 
       <div className="onboard-header">
         <h1 className="onboard-title">About you</h1>
         <p className="onboard-subtitle">Add your details so local players can identify and invite you.</p>
       </div>
 
-      <form className="onboard-form" onSubmit={handleSubmit}>
+      <form className="onboard-form" onSubmit={handleSubmit} noValidate>
+        {/* Profile Banner */}
+        <div
+          className="onboard-banner-box"
+          role="button"
+          tabIndex={0}
+          aria-label="Edit profile banner"
+          onClick={() => setActiveMediaMenu((m) => (m === "banner" ? null : "banner"))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setActiveMediaMenu((m) => (m === "banner" ? null : "banner"));
+            }
+          }}
+        >
+          {form.profile_banner ? (
+            <img src={form.profile_banner} alt="Profile banner" className="onboard-banner-img" />
+          ) : (
+            <span className="onboard-banner-placeholder">Tap to add profile banner</span>
+          )}
+        </div>
+
+        {/* Hidden file inputs for avatar & banner */}
+        <input
+          ref={avatarCameraRef}
+          type="file"
+          accept="image/*"
+          capture="user"
+          hidden
+          onChange={(e) => handleImagePick("profile_picture", e, 400, 400)}
+        />
+        <input
+          ref={avatarDeviceRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => handleImagePick("profile_picture", e, 400, 400)}
+        />
+        <input
+          ref={bannerCameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+          onChange={(e) => handleImagePick("profile_banner", e, 1200, 450)}
+        />
+        <input
+          ref={bannerDeviceRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => handleImagePick("profile_banner", e, 1200, 450)}
+        />
+
         {/* Avatar badge */}
         <div className="avatar-row">
-          <div className="avatar-circle">{initial}</div>
+          <button
+            type="button"
+            className="avatar-circle avatar-picker-btn"
+            aria-label="Edit profile photo"
+            onClick={() => setActiveMediaMenu((m) => (m === "avatar" ? null : "avatar"))}
+          >
+            {form.profile_picture ? (
+              <img src={form.profile_picture} alt="Profile" className="avatar-img" />
+            ) : (
+              initial
+            )}
+          </button>
           <div>
             <div className="avatar-name">{form.full_name || "New Player"}</div>
-            <div className="avatar-sub">Profile avatar generated automatically</div>
+            <div className="avatar-sub">Tap photo or banner to upload via camera or device</div>
           </div>
         </div>
+
+        {activeMediaMenu && (
+          <div className="media-picker-menu">
+            <button
+              type="button"
+              className="skill-pill"
+              onClick={() =>
+                (activeMediaMenu === "avatar" ? avatarCameraRef : bannerCameraRef).current?.click()
+              }
+            >
+              Take photo (Camera)
+            </button>
+            <button
+              type="button"
+              className="skill-pill"
+              onClick={() =>
+                (activeMediaMenu === "avatar" ? avatarDeviceRef : bannerDeviceRef).current?.click()
+              }
+            >
+              Choose from device
+            </button>
+            {((activeMediaMenu === "avatar" && form.profile_picture) ||
+              (activeMediaMenu === "banner" && form.profile_banner)) && (
+              <button
+                type="button"
+                className="skill-pill"
+                onClick={() => {
+                  setForm((prev) => ({
+                    ...prev,
+                    [activeMediaMenu === "avatar" ? "profile_picture" : "profile_banner"]: "",
+                  }));
+                  setActiveMediaMenu(null);
+                }}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        )}
 
         <label className="onboard-label">Full Name</label>
         <input
@@ -121,9 +284,14 @@ function Onboarding() {
           className="onboard-input"
           placeholder="e.g. Aarav Sharma"
           value={form.full_name}
-          onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-          required
+          onChange={(e) => {
+            setForm({ ...form, full_name: e.target.value });
+            if (fieldErrors.full_name) {
+              setFieldErrors((prev) => ({ ...prev, full_name: "" }));
+            }
+          }}
         />
+        <FieldError message={fieldErrors.full_name} />
 
         <label className="onboard-label">City / Area</label>
         <input
@@ -131,9 +299,32 @@ function Onboarding() {
           className="onboard-input"
           placeholder="e.g. Delhi, Sector 21"
           value={form.city}
-          onChange={(e) => setForm({ ...form, city: e.target.value })}
-          required
+          onChange={(e) => {
+            setForm({ ...form, city: e.target.value });
+            if (fieldErrors.city) {
+              setFieldErrors((prev) => ({ ...prev, city: "" }));
+            }
+          }}
         />
+        <FieldError message={fieldErrors.city} />
+
+        <label className="onboard-label">Pin Location on Map (PostGIS)</label>
+        <Suspense fallback={<p className="panel-hint">Loading map...</p>}>
+          <LocationPicker
+            addressText={form.city}
+            onAddressTextChange={(addr) => {
+              setForm((prev) => ({ ...prev, city: addr }));
+              if (fieldErrors.city) {
+                setFieldErrors((prev) => ({ ...prev, city: "" }));
+              }
+            }}
+            latitude={form.latitude}
+            longitude={form.longitude}
+            onLocationChange={({ latitude, longitude }) =>
+              setForm((prev) => ({ ...prev, latitude, longitude }))
+            }
+          />
+        </Suspense>
 
         <label className="onboard-label">Skill Level</label>
         <div className="skill-selector">
@@ -204,13 +395,6 @@ function Onboarding() {
         <div className="onboard-actions">
           <button type="submit" className="btn-primary" disabled={submitting}>
             {submitting ? "Saving..." : "Finish and open dashboard"}
-          </button>
-          <button
-            type="button"
-            className="btn-cancel"
-            onClick={() => navigate("/dashboard")}
-          >
-            Skip for now
           </button>
         </div>
       </form>
