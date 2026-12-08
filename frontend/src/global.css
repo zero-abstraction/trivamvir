@@ -418,3 +418,19 @@ html[data-theme="light"] .level-badge.verified-badge {
   color: #c2410c;
   border: 1px solid #ff6500;
 }
+
+html[data-theme="light"] .panel-success {
+  background: #ecfdf5;
+  color: #166534;
+  border-color: #86efac;
+}
+
+html[data-theme="light"] .safety-records-list {
+  border-top-color: #e5e7eb;
+}
+
+html[data-theme="light"] .safety-record-row {
+  background: #f8f9fa;
+  border-color: #e5e7eb;
+  color: #111827;
+}

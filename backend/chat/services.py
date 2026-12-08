@@ -1,6 +1,8 @@
 from participation.models import GameParticipation
 from notifications.models import Notification
 from games.models import Game
+from safety.models import UserBlock
+from safety.services import is_blocked_by
 
 from .models import GameChatMessage
 
@@ -8,6 +10,8 @@ from .models import GameChatMessage
 def is_game_chat_participant(user, game):
     """Return True if user is the game host or a confirmed participant."""
     if not user or not user.is_authenticated or not game:
+        return False
+    if is_blocked_by(game.host_id, user):
         return False
     if game.host_id == user.id:
         return True
@@ -49,6 +53,9 @@ def create_game_chat_message(game, user, message_text):
         ).values_list('player_id', flat=True)
     )
     recipient_ids.add(game.host_id)
+    blocked_by_sender = set(
+        UserBlock.objects.filter(blocker=user).values_list('blocked_id', flat=True)
+    )
     notifications = [
         Notification(
             recipient_id=recipient_id,
@@ -58,7 +65,7 @@ def create_game_chat_message(game, user, message_text):
             related_game=game,
         )
         for recipient_id in recipient_ids
-        if recipient_id != user.id
+        if recipient_id != user.id and recipient_id not in blocked_by_sender
     ]
     if notifications:
         Notification.objects.bulk_create(notifications)

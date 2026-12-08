@@ -4,6 +4,8 @@ from collections import deque
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from safety.services import is_blocked_by
+
 from .services import (
     can_post_to_game_chat,
     create_game_chat_message,
@@ -141,9 +143,14 @@ class GameChatConsumer(AsyncJsonWebsocketConsumer):
         }, None
 
     async def chat_message(self, event):
+        payload = event['payload']
+        sender_id = payload.get('sender')
+        user = self.scope.get('user')
+        if sender_id and await database_sync_to_async(is_blocked_by)(sender_id, user):
+            return
         await self.send_json(
             {
                 'type': 'chat_message',
-                'message': event['payload'],
+                'message': payload,
             }
         )

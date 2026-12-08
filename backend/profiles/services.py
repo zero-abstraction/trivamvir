@@ -5,6 +5,7 @@ from django.db.models import Avg, Count
 from games.models import Game
 from participation.models import GameParticipation
 from ratings.models import PlayerRating
+from safety.services import get_blocker_ids_for
 from verification.models import UserVerification
 
 from .models import Profile
@@ -42,13 +43,19 @@ def build_player_profile_payloads(
         for v in UserVerification.objects.filter(user_id__in=user_ids)
     }
 
+    blocker_ids = get_blocker_ids_for(viewer)
+
+    rating_base_qs = PlayerRating.objects.filter(reviewed_player_id__in=user_ids)
+    if blocker_ids:
+        rating_base_qs = rating_base_qs.exclude(reviewer_id__in=blocker_ids)
+
     rating_stats_by_uid = {
         row['reviewed_player_id']: {
             'average_rating': round(float(row['avg_rating']), 1) if row['avg_rating'] is not None else None,
             'ratings_count': row['ratings_count'],
         }
         for row in (
-            PlayerRating.objects.filter(reviewed_player_id__in=user_ids)
+            rating_base_qs
             .values('reviewed_player_id')
             .annotate(avg_rating=Avg('rating'), ratings_count=Count('id'))
         )
@@ -56,7 +63,7 @@ def build_player_profile_payloads(
 
     breakdowns_by_uid = defaultdict(lambda: {'5': 0, '4': 0, '3': 0, '2': 0, '1': 0})
     for row in (
-        PlayerRating.objects.filter(reviewed_player_id__in=user_ids)
+        rating_base_qs
         .values('reviewed_player_id', 'rating')
         .annotate(count=Count('id'))
     ):
@@ -66,7 +73,7 @@ def build_player_profile_payloads(
 
     ratings_by_uid = defaultdict(list)
     ratings_qs = (
-        PlayerRating.objects.filter(reviewed_player_id__in=user_ids)
+        rating_base_qs
         .select_related('reviewer', 'reviewer__profile', 'game')
         .order_by('-created_at')
     )

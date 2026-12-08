@@ -6,6 +6,8 @@ from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnl
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from safety.services import is_blocked_by
+
 from .models import Profile
 from .serializers import ProfileSerializer
 from .services import build_player_profile_payloads
@@ -32,6 +34,8 @@ class PublicProfileDetailView(APIView):
 
     def get(self, request, user_id):
         user = get_object_or_404(User, pk=user_id, is_active=True)
+        if is_blocked_by(user.id, request.user):
+            return Response({'detail': 'Profile not found.'}, status=404)
         payload = build_player_profile_payloads(
             [user],
             viewer=request.user,

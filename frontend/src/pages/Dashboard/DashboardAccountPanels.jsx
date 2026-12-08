@@ -149,15 +149,16 @@ export function NotificationsPanel({ onBack }) {
   );
 }
 
-export function AccountPanel({ onBack }) {
+export function AccountPanel({ onBack, onSafetyChanged }) {
   const [verification, setVerification] = useState(null);
   const [subscription, setSubscription] = useState(null);
   const [blocked, setBlocked] = useState([]);
   const [reports, setReports] = useState([]);
   const [tickets, setTickets] = useState([]);
-  const [blockedUserId, setBlockedUserId] = useState("");
-  const [reportedUserId, setReportedUserId] = useState("");
+  const [blockedUserTarget, setBlockedUserTarget] = useState("");
+  const [reportedUserTarget, setReportedUserTarget] = useState("");
   const [reportReason, setReportReason] = useState("other");
+  const [reportDescription, setReportDescription] = useState("");
   const [supportSubject, setSupportSubject] = useState("");
   const [supportMessage, setSupportMessage] = useState("");
   const [error, setError] = useState("");
@@ -189,18 +190,89 @@ export function AccountPanel({ onBack }) {
 
   const [supportErrors, setSupportErrors] = useState({});
   const [blockError, setBlockError] = useState("");
+  const [blockAck, setBlockAck] = useState("");
+  const [blocking, setBlocking] = useState(false);
+  const [unblockingId, setUnblockingId] = useState(null);
   const [reportError, setReportError] = useState("");
+  const [reportAck, setReportAck] = useState("");
+  const [reporting, setReporting] = useState(false);
 
-  const submitSafetyAction = async (event, endpoint, payload, update) => {
+  const handleBlockSubmit = async (event) => {
     event.preventDefault();
-    setError("");
+    setBlockAck("");
+    const errors = validateMandatoryFields({ blockedUserTarget });
+    if (errors.blockedUserTarget) {
+      setBlockError("Please enter a player username or account ID.");
+      return;
+    }
+    setBlockError("");
+    setBlocking(true);
     try {
-      const created = await api(endpoint, { method: "POST", body: payload });
-      update((current) => [created, ...current]);
-      return true;
+      const created = await api("/api/safety/block/", {
+        method: "POST",
+        body: { identifier: blockedUserTarget.trim() },
+      });
+      setBlocked((current) => [created, ...current]);
+      setBlockedUserTarget("");
+      setBlockAck(
+        `Player @${created.blocked_username} has been blocked. They will no longer see your games, profile, or activity.`
+      );
+      onSafetyChanged?.();
     } catch (requestError) {
-      setError(requestError.message);
-      return false;
+      setBlockError(requestError.message || "Could not block this player.");
+    } finally {
+      setBlocking(false);
+    }
+  };
+
+  const handleUnblock = async (blockItem) => {
+    setBlockError("");
+    setBlockAck("");
+    setUnblockingId(blockItem.blocked);
+    try {
+      const resp = await api(`/api/safety/block/${blockItem.blocked}/`, {
+        method: "DELETE",
+      });
+      setBlocked((current) => current.filter((item) => item.id !== blockItem.id));
+      setBlockAck(resp.detail || `@${blockItem.blocked_username} has been unblocked.`);
+      onSafetyChanged?.();
+    } catch (requestError) {
+      setBlockError(requestError.message || "Could not unblock this player.");
+    } finally {
+      setUnblockingId(null);
+    }
+  };
+
+  const handleReportSubmit = async (event) => {
+    event.preventDefault();
+    setReportAck("");
+    const errors = validateMandatoryFields({ reportedUserTarget });
+    if (errors.reportedUserTarget) {
+      setReportError("Please enter a player username or account ID.");
+      return;
+    }
+    setReportError("");
+    setReporting(true);
+    try {
+      const created = await api("/api/safety/report/", {
+        method: "POST",
+        body: {
+          identifier: reportedUserTarget.trim(),
+          reason: reportReason,
+          description: reportDescription.trim(),
+        },
+      });
+      setReports((current) => [created, ...current]);
+      setReportedUserTarget("");
+      setReportDescription("");
+      setReportReason("other");
+      setReportAck(
+        `Report #${created.id} against @${created.reported_username} has been submitted for staff review (Status: ${created.status}).`
+      );
+    } catch (requestError) {
+      setReportError(requestError.message || "Could not submit report.");
+    } finally {
+      setReporting(false);
     }
   };
 
@@ -215,15 +287,17 @@ export function AccountPanel({ onBack }) {
       return;
     }
     setSupportErrors({});
-    const saved = await submitSafetyAction(
-      event,
-      "/api/support/",
-      { subject: supportSubject, message: supportMessage },
-      setTickets,
-    );
-    if (saved) {
+    setError("");
+    try {
+      const created = await api("/api/support/", {
+        method: "POST",
+        body: { subject: supportSubject, message: supportMessage },
+      });
+      setTickets((current) => [created, ...current]);
       setSupportSubject("");
       setSupportMessage("");
+    } catch (requestError) {
+      setError(requestError.message);
     }
   };
 
@@ -254,67 +328,73 @@ export function AccountPanel({ onBack }) {
       <form
         className="panel-form panel-form-stacked"
         noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          const errors = validateMandatoryFields({ blockedUserId });
-          if (errors.blockedUserId) {
-            setBlockError(errors.blockedUserId);
-            return;
-          }
-          setBlockError("");
-          submitSafetyAction(
-            event,
-            "/api/safety/block/",
-            { blocked: Number(blockedUserId) },
-            setBlocked,
-          );
-        }}
+        onSubmit={handleBlockSubmit}
       >
         <h3 className="game-card-title">Block a player</h3>
+        <p className="panel-hint" style={{ margin: 0 }}>
+          Blocked players cannot see your games, profile, ratings, or chat messages.
+        </p>
         <input
           className="auth-input"
-          type="number"
-          min="1"
-          placeholder="Player account ID"
-          value={blockedUserId}
+          type="text"
+          placeholder="Player username (e.g. @alex) or account ID"
+          value={blockedUserTarget}
           onChange={(event) => {
-            setBlockedUserId(event.target.value);
+            setBlockedUserTarget(event.target.value);
             if (blockError) setBlockError("");
+            if (blockAck) setBlockAck("");
           }}
         />
         <FieldError message={blockError} />
-        <button className="btn-secondary" type="submit">Block player</button>
+        {blockAck && <p className="panel-success" role="status">{blockAck}</p>}
+        <button className="btn-secondary" type="submit" disabled={blocking}>
+          {blocking ? "Blocking..." : "Block player"}
+        </button>
+
+        {blocked.length > 0 && (
+          <div className="safety-records-list">
+            <div className="panel-label">Blocked players ({blocked.length})</div>
+            {blocked.map((item) => (
+              <div className="safety-record-row" key={item.id}>
+                <div>
+                  <strong>{item.blocked_name || item.blocked_username || `User #${item.blocked}`}</strong>
+                  {item.blocked_username && (
+                    <div className="panel-hint">@{item.blocked_username}</div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ minHeight: 34, padding: "4px 10px" }}
+                  disabled={unblockingId === item.blocked}
+                  onClick={() => handleUnblock(item)}
+                >
+                  {unblockingId === item.blocked ? "Unblocking..." : "Unblock"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </form>
 
       <form
         className="panel-form panel-form-stacked"
         noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          const errors = validateMandatoryFields({ reportedUserId });
-          if (errors.reportedUserId) {
-            setReportError(errors.reportedUserId);
-            return;
-          }
-          setReportError("");
-          submitSafetyAction(
-            event,
-            "/api/safety/report/",
-            { reported_user: Number(reportedUserId), reason: reportReason },
-            setReports,
-          );
-        }}
+        onSubmit={handleReportSubmit}
       >
         <h3 className="game-card-title">Report a player</h3>
+        <p className="panel-hint" style={{ margin: 0 }}>
+          Reports are saved for platform staff to review manually.
+        </p>
         <input
           className="auth-input"
-          type="number"
-          min="1"
-          placeholder="Player account ID"
-          value={reportedUserId}
+          type="text"
+          placeholder="Player username (e.g. @alex) or account ID"
+          value={reportedUserTarget}
           onChange={(event) => {
-            setReportedUserId(event.target.value);
+            setReportedUserTarget(event.target.value);
             if (reportError) setReportError("");
+            if (reportAck) setReportAck("");
           }}
         />
         <FieldError message={reportError} />
@@ -327,7 +407,40 @@ export function AccountPanel({ onBack }) {
             <option key={reason} value={reason}>{reason.replaceAll("_", " ")}</option>
           ))}
         </select>
-        <button className="btn-secondary" type="submit">Submit report</button>
+        <textarea
+          className="auth-input"
+          maxLength={2000}
+          placeholder="Details for staff review (optional)"
+          value={reportDescription}
+          onChange={(event) => setReportDescription(event.target.value)}
+        />
+        {reportAck && <p className="panel-success" role="status">{reportAck}</p>}
+        <button className="btn-secondary" type="submit" disabled={reporting}>
+          {reporting ? "Submitting..." : "Submit report"}
+        </button>
+
+        {reports.length > 0 && (
+          <div className="safety-records-list">
+            <div className="panel-label">Submitted reports ({reports.length})</div>
+            {reports.map((report) => (
+              <div className="safety-record-row" key={report.id}>
+                <div>
+                  <strong>
+                    {report.reported_name || report.reported_username || `User #${report.reported_user}`}
+                  </strong>
+                  <div className="panel-hint">
+                    {report.reported_username ? `@${report.reported_username} · ` : ""}
+                    {String(report.reason || "").replaceAll("_", " ")}
+                  </div>
+                  {report.description && (
+                    <div className="panel-hint">{report.description}</div>
+                  )}
+                </div>
+                <span className="level-badge">{report.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </form>
 
       <form className="panel-form panel-form-stacked" onSubmit={submitSupport} noValidate>

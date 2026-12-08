@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from .models import PlayerRating
 from .serializers import PlayerRatingSerializer
 from notifications.models import Notification
+from safety.services import get_blocker_ids_for
 
 
 class SubmitRatingView(generics.CreateAPIView):
@@ -29,9 +30,13 @@ class MyReceivedRatingsView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return PlayerRating.objects.filter(
+        qs = PlayerRating.objects.filter(
             reviewed_player=self.request.user
         ).order_by('-created_at')
+        blocker_ids = get_blocker_ids_for(self.request.user)
+        if blocker_ids:
+            qs = qs.exclude(reviewer_id__in=blocker_ids)
+        return qs
 
 
 class MyGivenRatingsView(generics.ListAPIView):

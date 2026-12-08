@@ -11,6 +11,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from games.models import Game
 from notifications.models import Notification
+from safety.services import get_blocker_ids_for, is_blocked_by
 from .models import GameParticipation
 from .serializers import GameParticipationSerializer
 
@@ -21,9 +22,13 @@ class MyParticipationsView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return GameParticipation.objects.filter(
+        qs = GameParticipation.objects.filter(
             player=self.request.user
         ).select_related('game')
+        blocker_ids = get_blocker_ids_for(self.request.user)
+        if blocker_ids:
+            qs = qs.exclude(game__host_id__in=blocker_ids)
+        return qs
 
 
 class GameParticipantsView(generics.ListAPIView):
@@ -33,6 +38,9 @@ class GameParticipantsView(generics.ListAPIView):
     def get_queryset(self):
         game = get_object_or_404(Game, pk=self.kwargs['game_id'])
         user = self.request.user
+        blocker_ids = get_blocker_ids_for(user)
+        if game.host_id in blocker_ids:
+            raise PermissionDenied('This game is unavailable.')
         is_confirmed_player = GameParticipation.objects.filter(
             game=game,
             player=user,
@@ -42,10 +50,13 @@ class GameParticipantsView(generics.ListAPIView):
             raise PermissionDenied(
                 'Only the game host and confirmed players can view participants.'
             )
-        return GameParticipation.objects.filter(
+        qs = GameParticipation.objects.filter(
             game=game,
             status='confirmed',
         ).select_related('game', 'player')
+        if blocker_ids:
+            qs = qs.exclude(player_id__in=blocker_ids)
+        return qs
 
 
 class JoinGameView(APIView):
@@ -65,6 +76,12 @@ class JoinGameView(APIView):
                 return Response(
                     {"error": "You are already the host of this game."},
                     status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if is_blocked_by(game.host_id, request.user):
+                return Response(
+                    {"error": "This game is unavailable."},
+                    status=status.HTTP_403_FORBIDDEN
                 )
 
             if game.status != 'open':

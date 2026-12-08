@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from participation.models import GameParticipation
 from profiles.models import Profile
 from profiles.services import build_player_profile_payloads
+from safety.services import get_blocker_ids_for
 
 from .models import Game, make_postgis_point_params
 from .serializers import GameSerializer
@@ -31,10 +32,14 @@ class GameListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticatedOrReadOnly]
 
     def get_queryset(self):
-        return Game.objects.filter(
+        qs = Game.objects.filter(
             status='open',
             date_time__gte=timezone.now()
         ).select_related('host')
+        blocker_ids = get_blocker_ids_for(self.request.user)
+        if blocker_ids:
+            qs = qs.exclude(host_id__in=blocker_ids)
+        return qs
 
     def perform_create(self, serializer):
         serializer.save(host=self.request.user)
@@ -46,7 +51,11 @@ class GameDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAuthenticatedOrReadOnly]
 
     def get_queryset(self):
-        return Game.objects.select_related('host').all()
+        qs = Game.objects.select_related('host').all()
+        blocker_ids = get_blocker_ids_for(self.request.user)
+        if blocker_ids:
+            qs = qs.exclude(host_id__in=blocker_ids)
+        return qs
 
     def perform_update(self, serializer):
         game = self.get_object()
@@ -165,6 +174,12 @@ class NearbyGamesView(generics.ListAPIView):
             filters.append("g.sport = %s")
             sql_params.append(sport)
 
+        blocker_ids = sorted(get_blocker_ids_for(self.request.user))
+        if blocker_ids:
+            placeholders = ", ".join(["%s"] * len(blocker_ids))
+            filters.append(f"g.host_id NOT IN ({placeholders})")
+            sql_params.extend(blocker_ids)
+
         where_clause = " AND ".join(filters)
         query = f"""
             SELECT g.*,
@@ -186,6 +201,9 @@ class NearbyGamesView(generics.ListAPIView):
             qs = qs.filter(date_time__lte=to_dt)
         if sport:
             qs = qs.filter(sport=sport)
+        blocker_ids = get_blocker_ids_for(self.request.user)
+        if blocker_ids:
+            qs = qs.exclude(host_id__in=blocker_ids)
 
         results = []
         for game in qs:
@@ -300,6 +318,10 @@ class GamePlayersView(APIView):
 
     def get(self, request, pk):
         game = get_object_or_404(Game.objects.select_related('host'), pk=pk)
+        blocker_ids = get_blocker_ids_for(request.user)
+        if game.host_id in blocker_ids:
+            return Response({'detail': 'Not found.'}, status=404)
+
         participations = list(
             GameParticipation.objects.filter(game=game, status='confirmed')
             .select_related('player')
@@ -312,7 +334,7 @@ class GamePlayersView(APIView):
         joined_at_by_user_id = {game.host_id: game.created_at}
 
         for participation in participations:
-            if participation.player_id in seen_ids:
+            if participation.player_id in seen_ids or participation.player_id in blocker_ids:
                 continue
             seen_ids.add(participation.player_id)
             users.append(participation.player)

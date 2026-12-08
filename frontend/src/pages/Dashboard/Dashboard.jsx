@@ -1030,7 +1030,10 @@ function Dashboard({ initialTab = "discover" }) {
           <NotificationsPanel onBack={() => setActiveTab("profile")} />
         )}
         {!selectedGame && activeTab === "account" && !loading && (
-          <AccountPanel onBack={() => setActiveTab("profile")} />
+          <AccountPanel
+            onBack={() => setActiveTab("profile")}
+            onSafetyChanged={refreshLists}
+          />
         )}
         {!selectedGame && activeTab === "venue-owner" && !loading && (
           <VenueOwnerPanel onBack={() => setActiveTab("profile")} />

@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from .models import GameChatMessage
 from .serializers import GameChatMessageSerializer
+from safety.services import get_blocker_ids_for
 from .services import (
     can_post_to_game_chat,
     create_game_chat_message,
@@ -41,6 +42,11 @@ class GameChatListCreateView(generics.ListCreateAPIView):
         queryset = GameChatMessage.objects.filter(
             can_access_chat
         ).select_related('game', 'sender').distinct()
+        blocker_ids = get_blocker_ids_for(user)
+        if blocker_ids:
+            queryset = queryset.exclude(
+                Q(sender_id__in=blocker_ids) | Q(game__host_id__in=blocker_ids)
+            )
 
         game_id = self.request.query_params.get('game')
         if game_id:
