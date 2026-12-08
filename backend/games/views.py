@@ -1,5 +1,6 @@
 
 from math import atan2, cos, radians, sin, sqrt
+from datetime import timedelta
 
 from django.db import connection
 from django.shortcuts import get_object_or_404
@@ -59,6 +60,30 @@ class MyHostedGamesView(generics.ListAPIView):
             .select_related('host')
             .order_by('-date_time')
         )
+
+
+class StartingSoonGamesView(generics.ListAPIView):
+    """Return open games scheduled within the next 48 hours."""
+
+    serializer_class = GameSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    def get_queryset(self):
+        now = timezone.now()
+        cutoff = now + timedelta(hours=48)
+        qs = (
+            Game.objects.filter(
+                status='open',
+                date_time__gte=now,
+                date_time__lte=cutoff,
+            )
+            .select_related('host')
+            .order_by('date_time')
+        )
+        blocker_ids = get_blocker_ids_for(self.request.user)
+        if blocker_ids:
+            qs = qs.exclude(host_id__in=blocker_ids)
+        return qs
 
 
 def _notify_game_completed(game):

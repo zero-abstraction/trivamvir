@@ -360,3 +360,84 @@ class GameCancellationNotificationTests(TestCase):
         match = next((g for g in my_games if g['id'] == self.game.id), None)
         self.assertIsNotNone(match)
         self.assertEqual(match['status'], 'completed')
+
+    def test_non_host_cannot_complete_game_and_host_gets_completion_reminder(self):
+        # Confirmed player (not matchmaker) cannot mark game completed
+        player_client = APIClient()
+        player_client.force_authenticate(self.confirmed_player)
+        self.assertEqual(
+            player_client.patch(
+                f'/api/games/{self.game.id}/',
+                {'status': 'completed'},
+                format='json',
+            ).status_code,
+            403,
+        )
+
+        # Past-due open game triggers a reminder notification for the matchmaker only
+        due_game = Game.objects.create(
+            host=self.host,
+            title='Due Badminton Match',
+            sport='badminton',
+            venue_name='Siri Fort',
+            address='Delhi',
+            date_time=timezone.now() - timezone.timedelta(minutes=30),
+            max_players=4,
+            status='open',
+        )
+        host_client = APIClient()
+        host_client.force_authenticate(self.host)
+        notifs = host_client.get('/api/notifications/').data
+        reminders = [
+            n for n in notifs
+            if n['related_game'] == due_game.id and n['title'] == 'Mark game as completed'
+        ]
+        self.assertEqual(len(reminders), 1)
+        # Fetching again does not duplicate the reminder
+        notifs_again = host_client.get('/api/notifications/').data
+        self.assertEqual(
+            len([
+                n for n in notifs_again
+                if n['related_game'] == due_game.id and n['title'] == 'Mark game as completed'
+            ]),
+            1,
+        )
+
+    def test_starting_soon_filters_within_48_hours(self):
+        now = timezone.now()
+        within_12h = Game.objects.create(
+            host=self.host,
+            title='12h Match',
+            sport='badminton',
+            venue_name='Court 1',
+            address='Delhi',
+            date_time=now + timezone.timedelta(hours=12),
+            max_players=4,
+        )
+        within_47h = Game.objects.create(
+            host=self.host,
+            title='47h Match',
+            sport='tennis',
+            venue_name='Court 2',
+            address='Delhi',
+            date_time=now + timezone.timedelta(hours=47),
+            max_players=4,
+        )
+        beyond_48h = Game.objects.create(
+            host=self.host,
+            title='60h Match',
+            sport='football',
+            venue_name='Turf 3',
+            address='Delhi',
+            date_time=now + timezone.timedelta(hours=60),
+            max_players=10,
+        )
+
+        client = APIClient()
+        client.force_authenticate(self.confirmed_player)
+        resp = client.get('/api/games/starting-soon/')
+        self.assertEqual(resp.status_code, 200)
+        titles = [g['title'] for g in resp.data]
+        self.assertIn(within_12h.title, titles)
+        self.assertIn(within_47h.title, titles)
+        self.assertNotIn(beyond_48h.title, titles)

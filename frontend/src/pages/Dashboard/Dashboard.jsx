@@ -472,6 +472,16 @@ function Dashboard({ initialTab = "discover" }) {
       game.sport.toLowerCase().includes(searchQuery.toLowerCase());
     return isOpen && matchesSport && matchesSearch;
   });
+  const nowMs = Date.now();
+  const startingSoonCutoffMs = nowMs + 48 * 60 * 60 * 1000;
+  const startingSoonGames = games
+    .filter((game) => {
+      if (game.status !== "open" || !game.date_time) return false;
+      const startMs = new Date(game.date_time).getTime();
+      return !Number.isNaN(startMs) && startMs >= nowMs && startMs <= startingSoonCutoffMs;
+    })
+    .sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime());
+
   const allGames = [
     ...games,
     ...myHostedGames.filter((game) => game && !games.some((item) => item.id === game.id)),
@@ -777,21 +787,24 @@ function Dashboard({ initialTab = "discover" }) {
                 )}
               </div>
 
-              <div className="section-title">Starting soon</div>
+              <div className="section-title">Starting soon (next 48 hrs)</div>
               <div className="soon-scroller">
-                {games.slice(0, 2).map((game) => (
-                  <div
+                {startingSoonGames.map((game) => (
+                  <button
+                    type="button"
                     key={game.id}
                     className="soon-card"
-                    style={{ cursor: "pointer" }}
+                    style={{ cursor: "pointer", textAlign: "left" }}
                     onClick={() => setSelectedGameId(game.id)}
                   >
                     <span className="soon-badge">{formatGameTime(game.date_time)}</span>
                     <div className="soon-title">{game.title}</div>
                     <div className="soon-venue">{game.venue_name}</div>
-                  </div>
+                  </button>
                 ))}
-                {games.length === 0 && <p className="panel-empty">No upcoming games yet.</p>}
+                {startingSoonGames.length === 0 && (
+                  <p className="panel-empty">No matches starting within the next 48 hours.</p>
+                )}
               </div>
             </div>
 

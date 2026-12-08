@@ -590,7 +590,7 @@ export function GameDetailsPanel({
         </div>
       </div>
 
-      {isCurrentUserAdmin && game.status === "open" && (
+      {isHost && game.status === "open" && (
         <>
           <form className="panel-form panel-form-stacked" onSubmit={saveChanges} noValidate>
             <h3 className="game-card-title">Edit game</h3>
@@ -603,11 +603,24 @@ export function GameDetailsPanel({
             <textarea className="auth-input" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} aria-label="Description" />
             <button type="submit" className="btn-primary" disabled={saving}>Save changes</button>
           </form>
-          {gameHasPassed ? (
-            <button className="btn-secondary" disabled={saving} onClick={() => updateGame({ status: "completed" })}>Mark game completed</button>
-          ) : (
-            <button className="btn-secondary" disabled={saving} onClick={() => updateGame({ status: "cancelled" })}>Cancel game</button>
-          )}
+          <div className="panel-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={saving}
+              onClick={() => updateGame({ status: "completed" })}
+            >
+              Mark game completed
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={saving}
+              onClick={() => updateGame({ status: "cancelled" })}
+            >
+              Cancel game
+            </button>
+          </div>
         </>
       )}
 
