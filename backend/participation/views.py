@@ -10,10 +10,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
 
 from games.models import Game
+from games.serializers import GameSerializer
 from notifications.models import Notification
 from safety.services import get_blocker_ids_for, is_blocked_by
 from .models import GameParticipation
-from .serializers import GameParticipationSerializer
+from .serializers import GameParticipationSerializer, display_name_for_user
 
 
 class MyParticipationsView(generics.ListAPIView):
@@ -31,13 +32,12 @@ class MyParticipationsView(generics.ListAPIView):
         return qs
 
 
-class GameParticipantsView(generics.ListAPIView):
-    serializer_class = GameParticipationSerializer
+class GameParticipantsView(APIView):
     permission_classes = [IsAuthenticated]
 
-    def get_queryset(self):
-        game = get_object_or_404(Game, pk=self.kwargs['game_id'])
-        user = self.request.user
+    def get(self, request, game_id):
+        game = get_object_or_404(Game.objects.select_related('host'), pk=game_id)
+        user = request.user
         blocker_ids = get_blocker_ids_for(user)
         if game.host_id in blocker_ids:
             raise PermissionDenied('This game is unavailable.')
@@ -50,13 +50,34 @@ class GameParticipantsView(generics.ListAPIView):
             raise PermissionDenied(
                 'Only the game host and confirmed players can view participants.'
             )
+
         qs = GameParticipation.objects.filter(
             game=game,
             status='confirmed',
-        ).select_related('game', 'player')
+        ).select_related('game', 'player', 'player__profile')
         if blocker_ids:
             qs = qs.exclude(player_id__in=blocker_ids)
-        return qs
+
+        game_data = GameSerializer(game, context={'request': request}).data
+        host_entry = {
+            'id': None,
+            'game': game.id,
+            'game_details': game_data,
+            'player': game.host_id,
+            'player_name': display_name_for_user(game.host),
+            'player_username': game.host.username,
+            'role': 'host',
+            'is_host': True,
+            'status': 'confirmed',
+            'joined_at': game.created_at,
+            'updated_at': game.updated_at,
+        }
+        participant_entries = GameParticipationSerializer(
+            qs,
+            many=True,
+            context={'request': request},
+        ).data
+        return Response([host_entry, *participant_entries])
 
 
 class JoinGameView(APIView):

@@ -285,7 +285,12 @@ export function GameDetailsPanel({
         <h2 className="game-card-title">{game.title}</h2>
         <p className="panel-copy">{formatDate(game.date_time)} · {game.venue_name}, {game.address}</p>
         <p className="panel-copy">{game.description || "No game description."}</p>
-        <p className="panel-hint">{game.confirmed_players || 1} / {game.max_players} players · {game.skill_level}</p>
+        <p className="panel-hint">
+          {game.confirmed_players || 1} / {game.max_players} players · {game.skill_level}
+          {game.host_summary && (
+            <> · Matchmaker: {game.host_summary.full_name || game.host_summary.username}</>
+          )}
+        </p>
         <Suspense fallback={<p className="panel-hint">Loading map...</p>}>
           <LocationMap
             latitude={game.latitude}
@@ -447,9 +452,9 @@ export function GameDetailsPanel({
 
       <div className="roster-section-header">
         <h3 className="section-title" style={{ marginBottom: 0 }}>
-          Players in this game ({players.length || game.confirmed_players || 1}/{game.max_players})
+          Game Participants ({players.length || game.confirmed_players || 1}/{game.max_players})
         </h3>
-        <span className="panel-hint">Tap a player to view profile & co-player ratings</span>
+        <span className="panel-hint">Includes the matchmaker (creator) and confirmed players · Tap to view profile & ratings</span>
       </div>
 
       {loadingPlayers && players.length === 0 && (
@@ -482,7 +487,7 @@ export function GameDetailsPanel({
                     <div className="player-name-line">
                       <strong className="player-display-name">{displayName}</strong>
                       {player.role === "host" && (
-                        <span className="level-badge verified-badge">Host</span>
+                        <span className="level-badge verified-badge">Matchmaker · Creator</span>
                       )}
                       {player.is_verified && (
                         <span className="level-badge verified-badge">Verified</span>

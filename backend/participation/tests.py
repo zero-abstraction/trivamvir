@@ -154,7 +154,13 @@ class ParticipationApiTests(TestCase):
             f'/api/participation/{self.game.id}/participants/'
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(len(response.data), 2)
+        self.assertEqual(response.data[0]['role'], 'host')
+        self.assertTrue(response.data[0]['is_host'])
+        self.assertEqual(response.data[0]['player_username'], 'host')
+        self.assertEqual(response.data[1]['role'], 'player')
+        self.assertFalse(response.data[1]['is_host'])
+        self.assertEqual(response.data[1]['player_name'], 'Rohan Mehta')
 
         client.force_authenticate(self.other)
         forbidden = client.get(
