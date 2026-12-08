@@ -35,7 +35,6 @@ import {
   HistoryPanel,
   PremiumPanel,
   RatingsPanel,
-  SupervisedPanel,
   VerificationPanel,
 } from "./DashboardExtraPanels";
 import "./index.css";
@@ -1069,14 +1068,6 @@ function Dashboard({ initialTab = "discover" }) {
         )}
         {!selectedGame && activeTab === "premium" && !loading && (
           <PremiumPanel onBack={() => setActiveTab("profile")} />
-        )}
-        {!selectedGame && activeTab === "supervised" && !loading && (
-          <SupervisedPanel
-            user={user}
-            profile={profile}
-            onOpenSafety={() => setActiveTab("account")}
-            onBack={() => setActiveTab("discover")}
-          />
         )}
         {!selectedGame && activeTab === "admin" && !loading && (
           <section className="dashboard-panel">

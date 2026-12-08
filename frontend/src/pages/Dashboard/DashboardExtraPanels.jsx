@@ -415,32 +415,3 @@ export function PremiumPanel({ onBack }) {
     </section>
   );
 }
-
-export function SupervisedPanel({ user, profile, onOpenSafety, onBack }) {
-  return (
-    <section className="dashboard-panel">
-      <PanelBack onBack={onBack} />
-      <h2 className="section-title">Supervised account</h2>
-      <div className="modal-info">
-        <div className="info-row">
-          <span>Account</span>
-          <strong>@{user?.username}</strong>
-        </div>
-        <div className="info-row">
-          <span>Public venues only</span>
-          <strong>Enabled</strong>
-        </div>
-        <div className="info-row">
-          <span>City</span>
-          <strong>{profile?.city || "Not set"}</strong>
-        </div>
-      </div>
-      <p className="panel-copy">
-        Supervised mode restricts matches to verified public venues and lets you manage blocked players or safety incidents at any time.
-      </p>
-      <button type="button" className="btn-primary" onClick={onOpenSafety}>
-        Open Safety & Block Controls
-      </button>
-    </section>
-  );
-}
