@@ -194,6 +194,7 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
   const [blocking, setBlocking] = useState(false);
   const [unblockingId, setUnblockingId] = useState(null);
   const [reportError, setReportError] = useState("");
+  const [reportDescriptionError, setReportDescriptionError] = useState("");
   const [reportAck, setReportAck] = useState("");
   const [reporting, setReporting] = useState(false);
 
@@ -247,11 +248,21 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
     event.preventDefault();
     setReportAck("");
     const errors = validateMandatoryFields({ reportedUserTarget });
+    let hasError = false;
     if (errors.reportedUserTarget) {
       setReportError("Please enter a player username or account ID.");
-      return;
+      hasError = true;
+    } else {
+      setReportError("");
     }
-    setReportError("");
+    if (reportReason === "other" && !reportDescription.trim()) {
+      setReportDescriptionError('Please elaborate on the reason when "Other" is selected.');
+      hasError = true;
+    } else {
+      setReportDescriptionError("");
+    }
+    if (hasError) return;
+
     setReporting(true);
     try {
       const created = await api("/api/safety/report/", {
@@ -265,6 +276,7 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
       setReports((current) => [created, ...current]);
       setReportedUserTarget("");
       setReportDescription("");
+      setReportDescriptionError("");
       setReportReason("other");
       setReportAck(
         `Report #${created.id} against @${created.reported_username} has been submitted for staff review (Status: ${created.status}).`
@@ -401,7 +413,14 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
         <select
           className="auth-input"
           value={reportReason}
-          onChange={(event) => setReportReason(event.target.value)}
+          onChange={(event) => {
+            const nextReason = event.target.value;
+            setReportReason(nextReason);
+            if (nextReason !== "other" && reportDescriptionError) {
+              setReportDescriptionError("");
+            }
+            if (reportAck) setReportAck("");
+          }}
         >
           {["harassment", "abuse", "fake_profile", "unsafe_behaviour", "spam", "other"].map((reason) => (
             <option key={reason} value={reason}>{reason.replaceAll("_", " ")}</option>
@@ -410,10 +429,20 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
         <textarea
           className="auth-input"
           maxLength={2000}
-          placeholder="Details for staff review (optional)"
+          required={reportReason === "other"}
+          placeholder={
+            reportReason === "other"
+              ? "Please elaborate on the reason (required)"
+              : "Details for staff review (optional)"
+          }
           value={reportDescription}
-          onChange={(event) => setReportDescription(event.target.value)}
+          onChange={(event) => {
+            setReportDescription(event.target.value);
+            if (reportDescriptionError) setReportDescriptionError("");
+            if (reportAck) setReportAck("");
+          }}
         />
+        <FieldError message={reportDescriptionError} />
         {reportAck && <p className="panel-success" role="status">{reportAck}</p>}
         <button className="btn-secondary" type="submit" disabled={reporting}>
           {reporting ? "Submitting..." : "Submit report"}

@@ -211,3 +211,41 @@ class SafetyBlockAndReportTests(TestCase):
         self.assertEqual(len(staff_resp.data), 1)
         self.assertEqual(staff_resp.data[0]['reported_username'], 'bob_player')
         self.assertEqual(staff_resp.data[0]['reporter_username'], 'alice_player')
+
+    def test_report_description_required_for_other_and_optional_for_other_reasons(self):
+        alice_client = APIClient()
+        alice_client.force_authenticate(self.alice)
+
+        missing_desc = alice_client.post(
+            '/api/safety/report/',
+            {
+                'identifier': 'bob_player',
+                'reason': 'other',
+                'description': '   ',
+            },
+            format='json',
+        )
+        self.assertEqual(missing_desc.status_code, 400)
+        self.assertIn('description', missing_desc.data)
+
+        valid_other = alice_client.post(
+            '/api/safety/report/',
+            {
+                'identifier': 'bob_player',
+                'reason': 'other',
+                'description': 'Left mid-game repeatedly without notice.',
+            },
+            format='json',
+        )
+        self.assertEqual(valid_other.status_code, 201)
+        self.assertEqual(valid_other.data['description'], 'Left mid-game repeatedly without notice.')
+
+        optional_spam = alice_client.post(
+            '/api/safety/report/',
+            {
+                'identifier': 'bob_player',
+                'reason': 'spam',
+            },
+            format='json',
+        )
+        self.assertEqual(optional_spam.status_code, 201)

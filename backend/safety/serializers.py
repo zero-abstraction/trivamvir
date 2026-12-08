@@ -141,6 +141,13 @@ class UserReportSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'reported_user': 'Please enter a player username or account ID.'})
         if reported_user == self.context['request'].user:
             raise serializers.ValidationError({'reported_user': 'You cannot report yourself.'})
+
+        description = (attrs.get('description') or '').strip()
+        attrs['description'] = description
+        if attrs.get('reason') == 'other' and not description:
+            raise serializers.ValidationError(
+                {'description': 'Please elaborate on the reason when "Other" is selected.'}
+            )
         return attrs
 
 
