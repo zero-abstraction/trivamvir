@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 
 # Stage 1: Build React + Vite production bundle
-FROM node:20-alpine AS frontend-builder
+FROM node:20-slim AS frontend-builder
 
 WORKDIR /app/frontend
 
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+COPY frontend/package.json ./
+RUN npm install --no-audit --no-fund
 
 COPY frontend/ ./
 
