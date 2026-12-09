@@ -110,6 +110,7 @@ const createInitialNewGame = () => {
   return {
     title: "",
     sport: "badminton",
+    custom_sport: "",
     venue_name: "",
     address: "",
     latitude: null,
@@ -448,6 +449,10 @@ function Dashboard({ initialTab = "discover" }) {
       setCreateFieldErrors(fieldErrors);
       return;
     }
+    if (newGame.sport === "other" && !newGame.custom_sport.trim()) {
+      setCreateFieldErrors({ custom_sport: "Enter the name of the sport." });
+      return;
+    }
     setCreateFieldErrors({});
 
     if (newGame.latitude === null || newGame.longitude === null) {
@@ -506,7 +511,7 @@ function Dashboard({ initialTab = "discover" }) {
     try {
       const gamePayload = {
         title: newGame.title.trim(),
-        sport: newGame.sport,
+        sport: newGame.sport === "other" ? newGame.custom_sport.trim() : newGame.sport,
         venue_name: newGame.venue_name.trim(),
         address: newGame.address.trim(),
         address_text: newGame.address.trim(),
@@ -1540,12 +1545,35 @@ function Dashboard({ initialTab = "discover" }) {
               <select
                 className="auth-input"
                 value={newGame.sport}
-                onChange={(e) => setNewGame({ ...newGame, sport: e.target.value })}
+                onChange={(e) => {
+                  setNewGame({ ...newGame, sport: e.target.value, custom_sport: "" });
+                  setCreateFieldErrors((current) => ({ ...current, custom_sport: "" }));
+                }}
               >
                 {["badminton", "football", "cricket", "basketball", "tennis", "volleyball", "table_tennis", "running", "other"].map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
+              {newGame.sport === "other" && (
+                <>
+                  <label htmlFor="custom-sport">Name of sport</label>
+                  <input
+                    id="custom-sport"
+                    type="text"
+                    className="auth-input"
+                    placeholder="e.g. Pickleball"
+                    maxLength={30}
+                    value={newGame.custom_sport}
+                    onChange={(e) => {
+                      setNewGame({ ...newGame, custom_sport: e.target.value });
+                      if (createFieldErrors.custom_sport) {
+                        setCreateFieldErrors((current) => ({ ...current, custom_sport: "" }));
+                      }
+                    }}
+                  />
+                  <FieldError message={createFieldErrors.custom_sport} />
+                </>
+              )}
 
               <label>Venue Name</label>
               <input

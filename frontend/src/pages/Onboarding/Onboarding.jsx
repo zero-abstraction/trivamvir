@@ -332,20 +332,6 @@ function Onboarding() {
           />
         </Suspense>
 
-        <label className="onboard-label">Skill Level</label>
-        <div className="skill-selector">
-          {["beginner", "intermediate", "advanced"].map((level) => (
-            <button
-              key={level}
-              type="button"
-              className={`skill-pill ${form.skill_level === level ? "active" : ""}`}
-              onClick={() => setForm({ ...form, skill_level: level })}
-            >
-              {level.charAt(0).toUpperCase() + level.slice(1)}
-            </button>
-          ))}
-        </div>
-
         <label className="onboard-label">Gender</label>
         <div className="skill-selector">
           {[

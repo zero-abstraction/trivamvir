@@ -58,6 +58,7 @@ class GameListSerializer(serializers.ListSerializer):
 
 
 class GameSerializer(serializers.ModelSerializer):
+    sport = serializers.CharField(max_length=30)
     confirmed_players = serializers.SerializerMethodField()
     is_joined = serializers.SerializerMethodField()
     join_status = serializers.SerializerMethodField()

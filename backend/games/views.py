@@ -32,6 +32,13 @@ RECOMMENDATION_RADIUS_KM = 7.0
 FEMALES_ONLY_RADIUS_KM = 10.0
 
 
+def _parse_sport_filter(params):
+    sport = params.get('sport', '').strip()
+    if len(sport) > 30:
+        raise ValidationError({'sport': 'Sport filters must be 30 characters or fewer.'})
+    return sport
+
+
 class GameListCreateView(generics.ListCreateAPIView):
 
     serializer_class = GameSerializer
@@ -328,9 +335,7 @@ class NearbyGamesView(generics.ListAPIView):
                 raise ValidationError({'radius_km': 'radius_km must be greater than 0.'})
             radius_km = min(radius_km, MAX_NEARBY_RADIUS_KM)
 
-        sport = params.get('sport', '').strip()
-        if sport and sport not in dict(Game.SPORT_CHOICES):
-            raise ValidationError({'sport': 'Invalid sport filter.'})
+        sport = _parse_sport_filter(params)
 
         from_dt = None
         if params.get('from'):
@@ -471,9 +476,7 @@ class RecommendedGamesView(NearbyGamesView):
         if not (-180.0 <= lng <= 180.0):
             raise ValidationError({'lng': 'Longitude must be between -180 and 180.'})
 
-        sport = params.get('sport', '').strip()
-        if sport and sport not in dict(Game.SPORT_CHOICES):
-            raise ValidationError({'sport': 'Invalid sport filter.'})
+        sport = _parse_sport_filter(params)
 
         females_only_filter = params.get('females_only', '').lower() in ('1', 'true', 'yes')
         effective_radius_km = (

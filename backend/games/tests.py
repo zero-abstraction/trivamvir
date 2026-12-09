@@ -59,6 +59,13 @@ class GameSerializerLocationValidationTests(SimpleTestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         self.assertEqual(serializer.validated_data['address'], 'Chanakyapuri, New Delhi')
 
+    def test_accepts_custom_sport_name(self):
+        payload = self._base_payload()
+        payload['sport'] = 'pickleball'
+        serializer = GameSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data['sport'], 'pickleball')
+
 
 class PostGISNearbyEndpointTests(TestCase):
     def setUp(self):

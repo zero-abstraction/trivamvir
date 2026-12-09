@@ -12,6 +12,7 @@ function Login() {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -33,11 +34,15 @@ function Login() {
     setError("");
 
     const requiredFields = isRegister
-      ? { name, email, username, phone, password }
+      ? { name, email, username, phone, password, confirmPassword }
       : { phone, password };
     const errors = validateMandatoryFields(requiredFields);
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
+      return;
+    }
+    if (isRegister && password !== confirmPassword) {
+      setFieldErrors({ confirmPassword: "Passwords do not match." });
       return;
     }
     setFieldErrors({});
@@ -175,11 +180,38 @@ function Login() {
           value={password}
           onChange={(e) => {
             setPassword(e.target.value);
-            if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: "" }));
+            if (fieldErrors.password || fieldErrors.confirmPassword) {
+              setFieldErrors((prev) => ({
+                ...prev,
+                password: "",
+                confirmPassword: "",
+              }));
+            }
           }}
           minLength={6}
         />
         <FieldError message={fieldErrors.password} />
+
+        {isRegister && (
+          <>
+            <label className="auth-label" htmlFor="confirm-password">Confirm Password</label>
+            <input
+              id="confirm-password"
+              type="password"
+              className="auth-input"
+              placeholder="Re-enter password"
+              value={confirmPassword}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                if (fieldErrors.confirmPassword) {
+                  setFieldErrors((prev) => ({ ...prev, confirmPassword: "" }));
+                }
+              }}
+              minLength={6}
+            />
+            <FieldError message={fieldErrors.confirmPassword} />
+          </>
+        )}
 
         {error && <div className="auth-error">{error}</div>}
 
