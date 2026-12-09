@@ -150,6 +150,47 @@ function Onboarding() {
     }
   };
 
+  const renderMediaMenu = (mediaType) => {
+    if (activeMediaMenu !== mediaType) return null;
+
+    const isAvatar = mediaType === "avatar";
+    const imageField = isAvatar ? "profile_picture" : "profile_banner";
+
+    return (
+      <div
+        className="media-picker-menu"
+        aria-label={`${isAvatar ? "Profile photo" : "Profile banner"} options`}
+      >
+        <button
+          type="button"
+          className="skill-pill"
+          onClick={() => (isAvatar ? avatarCameraRef : bannerCameraRef).current?.click()}
+        >
+          Take photo (Camera)
+        </button>
+        <button
+          type="button"
+          className="skill-pill"
+          onClick={() => (isAvatar ? avatarDeviceRef : bannerDeviceRef).current?.click()}
+        >
+          Choose from device
+        </button>
+        {form[imageField] && (
+          <button
+            type="button"
+            className="skill-pill"
+            onClick={() => {
+              setForm((prev) => ({ ...prev, [imageField]: "" }));
+              setActiveMediaMenu(null);
+            }}
+          >
+            Remove
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const initial = form.full_name ? form.full_name.trim().charAt(0).toUpperCase() : "A";
 
   return (
@@ -167,6 +208,7 @@ function Onboarding() {
 
       <form className="onboard-form" onSubmit={handleSubmit} noValidate>
         {/* Profile Banner */}
+        <div className="media-setup-title">Profile banner</div>
         <div
           className="onboard-banner-box"
           role="button"
@@ -186,6 +228,7 @@ function Onboarding() {
             <span className="onboard-banner-placeholder">Tap to add profile banner</span>
           )}
         </div>
+        {renderMediaMenu("banner")}
 
         {/* Hidden file inputs for avatar & banner */}
         <input
@@ -220,6 +263,7 @@ function Onboarding() {
         />
 
         {/* Avatar badge */}
+        <div className="media-setup-title">Profile photo</div>
         <div className="avatar-row">
           <button
             type="button"
@@ -235,48 +279,10 @@ function Onboarding() {
           </button>
           <div>
             <div className="avatar-name">{form.full_name || "New Player"}</div>
-            <div className="avatar-sub">Tap photo or banner to upload via camera or device</div>
+            <div className="avatar-sub">Tap your photo to change it.</div>
           </div>
         </div>
-
-        {activeMediaMenu && (
-          <div className="media-picker-menu">
-            <button
-              type="button"
-              className="skill-pill"
-              onClick={() =>
-                (activeMediaMenu === "avatar" ? avatarCameraRef : bannerCameraRef).current?.click()
-              }
-            >
-              Take photo (Camera)
-            </button>
-            <button
-              type="button"
-              className="skill-pill"
-              onClick={() =>
-                (activeMediaMenu === "avatar" ? avatarDeviceRef : bannerDeviceRef).current?.click()
-              }
-            >
-              Choose from device
-            </button>
-            {((activeMediaMenu === "avatar" && form.profile_picture) ||
-              (activeMediaMenu === "banner" && form.profile_banner)) && (
-              <button
-                type="button"
-                className="skill-pill"
-                onClick={() => {
-                  setForm((prev) => ({
-                    ...prev,
-                    [activeMediaMenu === "avatar" ? "profile_picture" : "profile_banner"]: "",
-                  }));
-                  setActiveMediaMenu(null);
-                }}
-              >
-                Remove
-              </button>
-            )}
-          </div>
-        )}
+        {renderMediaMenu("avatar")}
 
         <label className="onboard-label">Full Name</label>
         <input

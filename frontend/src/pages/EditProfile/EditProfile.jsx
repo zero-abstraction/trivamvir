@@ -130,6 +130,47 @@ function EditProfile() {
     }
   };
 
+  const renderMediaMenu = (mediaType) => {
+    if (activeMediaMenu !== mediaType) return null;
+
+    const isAvatar = mediaType === "avatar";
+    const imageField = isAvatar ? "profile_picture" : "profile_banner";
+
+    return (
+      <div
+        className="media-picker-menu"
+        aria-label={`${isAvatar ? "Profile photo" : "Profile banner"} options`}
+      >
+        <button
+          type="button"
+          className="skill-pill"
+          onClick={() => (isAvatar ? avatarCameraRef : bannerCameraRef).current?.click()}
+        >
+          Take photo (Camera)
+        </button>
+        <button
+          type="button"
+          className="skill-pill"
+          onClick={() => (isAvatar ? avatarDeviceRef : bannerDeviceRef).current?.click()}
+        >
+          Choose from device
+        </button>
+        {form[imageField] && (
+          <button
+            type="button"
+            className="skill-pill"
+            onClick={() => {
+              setForm((prev) => ({ ...prev, [imageField]: "" }));
+              setActiveMediaMenu(null);
+            }}
+          >
+            Remove
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -186,6 +227,7 @@ function EditProfile() {
       </div>
 
       <form className="onboard-form" onSubmit={handleSubmit} noValidate>
+        <div className="media-setup-title">Profile banner</div>
         <div
           className="onboard-banner-box"
           role="button"
@@ -205,6 +247,7 @@ function EditProfile() {
             <span className="onboard-banner-placeholder">Tap to add profile banner</span>
           )}
         </div>
+        {renderMediaMenu("banner")}
 
         <input
           ref={avatarCameraRef}
@@ -237,6 +280,7 @@ function EditProfile() {
           onChange={(e) => handleImagePick("profile_banner", e, 1200, 450)}
         />
 
+        <div className="media-setup-title">Profile photo</div>
         <div className="avatar-row">
           <button
             type="button"
@@ -252,48 +296,10 @@ function EditProfile() {
           </button>
           <div>
             <div className="avatar-name">{form.full_name || "Player"}</div>
-            <div className="avatar-sub">Tap photo or banner to upload via camera or device</div>
+            <div className="avatar-sub">Tap your photo to change it.</div>
           </div>
         </div>
-
-        {activeMediaMenu && (
-          <div className="media-picker-menu">
-            <button
-              type="button"
-              className="skill-pill"
-              onClick={() =>
-                (activeMediaMenu === "avatar" ? avatarCameraRef : bannerCameraRef).current?.click()
-              }
-            >
-              Take photo (Camera)
-            </button>
-            <button
-              type="button"
-              className="skill-pill"
-              onClick={() =>
-                (activeMediaMenu === "avatar" ? avatarDeviceRef : bannerDeviceRef).current?.click()
-              }
-            >
-              Choose from device
-            </button>
-            {((activeMediaMenu === "avatar" && form.profile_picture) ||
-              (activeMediaMenu === "banner" && form.profile_banner)) && (
-              <button
-                type="button"
-                className="skill-pill"
-                onClick={() => {
-                  setForm((prev) => ({
-                    ...prev,
-                    [activeMediaMenu === "avatar" ? "profile_picture" : "profile_banner"]: "",
-                  }));
-                  setActiveMediaMenu(null);
-                }}
-              >
-                Remove
-              </button>
-            )}
-          </div>
-        )}
+        {renderMediaMenu("avatar")}
 
         <label className="onboard-label">Full Name</label>
         <input

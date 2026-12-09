@@ -49,6 +49,13 @@
   flex-direction: column;
 }
 
+.media-setup-title {
+  color: #A3A3A3;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
 .avatar-row {
   display: flex;
   align-items: center;
