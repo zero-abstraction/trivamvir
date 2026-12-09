@@ -164,3 +164,46 @@
   text-align: center;
   line-height: 1.4;
 }
+
+.auth-consent {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 20px;
+  color: #A3A3A3;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auth-consent label {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.auth-consent input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: #FF6500;
+}
+
+.auth-terms-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #FF8A47;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.auth-terms-link:hover {
+  color: #ff7a1a;
+}
+
+html[data-theme="light"] .auth-consent {
+  color: #4b5563;
+}

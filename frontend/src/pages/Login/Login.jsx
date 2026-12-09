@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, getToken, saveSession } from "../../api";
+import PrivacyTermsModal from "../../components/PrivacyTermsModal";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 import "./index.css";
 
 function Login() {
+  const location = useLocation();
   const navigate = useNavigate();
-  const [isRegister, setIsRegister] = useState(false);
+  const [isRegister, setIsRegister] = useState(() => location.state?.isRegister === true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [isTermsOpen, setIsTermsOpen] = useState(false);
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -41,14 +45,11 @@ function Login() {
       setFieldErrors(errors);
       return;
     }
-    if (isRegister && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setFieldErrors({ email: "Please enter a valid email address." });
-      return;
-    }
     if (isRegister && password !== confirmPassword) {
       setFieldErrors({ confirmPassword: "Passwords do not match." });
       return;
     }
+    if (isRegister && !acceptedTerms) return;
     setFieldErrors({});
 
     if (phone.length < 10) {
@@ -76,11 +77,7 @@ function Login() {
         saveSession(data.token);
         navigate("/login-success", {
           replace: true,
-          state: {
-            needsOnboarding: Boolean(data.needs_onboarding),
-            registeredEmail: payload.email,
-            verificationEmailSent: Boolean(data.verification_email_sent),
-          },
+          state: { needsOnboarding: Boolean(data.needs_onboarding) },
         });
       } else {
         // Login flow: identifier can be phone number or email
@@ -147,9 +144,6 @@ function Login() {
                 if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: "" }));
               }}
             />
-            <span className="auth-terms" style={{ textAlign: "left", marginTop: 2 }}>
-              We'll send a verification link to this email.
-            </span>
             <FieldError message={fieldErrors.email} />
 
             <label className="auth-label">Username</label>
@@ -224,11 +218,36 @@ function Login() {
           </>
         )}
 
+        {isRegister && (
+          <div className="auth-consent">
+            <label htmlFor="accept-terms">
+              <input
+                id="accept-terms"
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+              />
+              I accept the
+            </label>
+            <button
+              type="button"
+              className="auth-terms-link"
+              onClick={() => setIsTermsOpen(true)}
+            >
+              Privacy Policy &amp; Terms and Conditions
+            </button>
+          </div>
+        )}
+
         {error && <div className="auth-error">{error}</div>}
 
         <div className="auth-spacer"></div>
 
-        <button type="submit" className="auth-submit-btn" disabled={submitting}>
+        <button
+          type="submit"
+          className="auth-submit-btn"
+          disabled={submitting || (isRegister && !acceptedTerms)}
+        >
           {submitting
             ? "Connecting..."
             : isRegister
@@ -245,6 +264,7 @@ function Login() {
                 className="toggle-btn"
                 onClick={() => {
                   setIsRegister(false);
+                  setAcceptedTerms(false);
                   setError("");
                 }}
               >
@@ -268,10 +288,13 @@ function Login() {
           )}
         </div>
 
-        <p className="auth-terms">
-          By continuing you agree to the Terms of Use and Privacy Policy.
-        </p>
+        {!isRegister && (
+          <p className="auth-terms">
+            By continuing you agree to the Terms of Use and Privacy Policy.
+          </p>
+        )}
       </form>
+      {isTermsOpen && <PrivacyTermsModal onClose={() => setIsTermsOpen(false)} />}
     </div>
   );
 }

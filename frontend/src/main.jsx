@@ -8,7 +8,6 @@ import LoginSuccess from './pages/LoginSuccess/LoginSuccess';
 import Onboarding from './pages/Onboarding/Onboarding';
 import EditProfile from './pages/EditProfile/EditProfile';
 import Dashboard from './pages/Dashboard/Dashboard';
-import VerifyEmail from './pages/VerifyEmail/VerifyEmail';
 import { applyTheme, getSavedTheme } from './api';
 import './global.css';
 
@@ -25,7 +24,6 @@ const router = createBrowserRouter([
   { path: "/login-success", element: <LoginSuccess /> },
   { path: "/onboarding", element: <Onboarding /> },
   { path: "/edit-profile", element: <EditProfile /> },
-  { path: "/verify", element: <VerifyEmail /> },
   { path: "/dashboard", element: <Dashboard /> },
   { path: "/discover", element: <Dashboard /> },
   { path: "/portal/venue-owner", element: <Navigate to="/dashboard" replace /> },

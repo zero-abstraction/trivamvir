@@ -123,6 +123,19 @@
   display: block;
 }
 
+.welcome-create-link {
+  margin-top: 14px;
+  color: #FF6500;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  display: block;
+}
+
+.welcome-create-link:hover {
+  text-decoration: underline;
+}
+
 .login-highlight {
   color: #ffffff;
   font-weight: 600;

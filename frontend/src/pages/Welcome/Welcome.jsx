@@ -54,6 +54,9 @@ function Welcome() {
       <Link to="/login" className="btn-primary">
         Continue with phone number
       </Link>
+      <Link to="/login" state={{ isRegister: true }} className="welcome-create-link">
+        Create a new account
+      </Link>
       <Link to="/login" className="welcome-login-link">
         Already have an account? <span className="login-highlight">Log in</span>
       </Link>
