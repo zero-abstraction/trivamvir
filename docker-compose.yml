@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: trivamvir
+      POSTGRES_USER: trivamvir
+      POSTGRES_PASSWORD: trivamvir-dev-password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trivamvir -d trivamvir"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_DEBUG: "False"
+      DJANGO_SECRET_KEY: "replace-this-with-a-real-random-secret-key-in-production"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      DJANGO_ALLOW_HTTP: "1"
+      DATABASE_URL: "postgresql://trivamvir:trivamvir-dev-password@db:5432/trivamvir"
+      REDIS_URL: "redis://redis:6379/0"
+      RUN_MIGRATIONS: "1"
+
+volumes:
+  postgres_data:
+  redis_data:
