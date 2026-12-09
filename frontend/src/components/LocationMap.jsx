@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
-import "./leafletSetup";
+import { TILE_LAYER_PROPS } from "./leafletSetup";
 
 function InvalidateOnVisible({ center }) {
   const map = useMap();
@@ -58,10 +58,7 @@ export default function LocationMap({ latitude, longitude, addressText }) {
           scrollWheelZoom={false}
           style={{ height: "100%", width: "100%", borderRadius: "10px" }}
         >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
+          <TileLayer {...TILE_LAYER_PROPS} />
           <InvalidateOnVisible center={position} />
           <Marker position={position} draggable={false} />
         </MapContainer>

@@ -14,3 +14,21 @@ L.Icon.Default.mergeOptions({
 
 export const DEFAULT_CENTER = [28.6139, 77.209]; // Delhi NCR [latitude, longitude]
 export const DEFAULT_ZOOM = 11;
+
+export const MAP_TILE_URL =
+  import.meta.env.VITE_MAP_TILE_URL ||
+  "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+
+export const MAP_TILE_ATTRIBUTION =
+  import.meta.env.VITE_MAP_TILE_ATTRIBUTION ||
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+
+export const MAP_TILE_SUBDOMAINS =
+  import.meta.env.VITE_MAP_TILE_SUBDOMAINS || "abcd";
+
+export const TILE_LAYER_PROPS = {
+  url: MAP_TILE_URL,
+  attribution: MAP_TILE_ATTRIBUTION,
+  maxZoom: 20,
+  ...(MAP_TILE_URL.includes("{s}") ? { subdomains: MAP_TILE_SUBDOMAINS } : {}),
+};

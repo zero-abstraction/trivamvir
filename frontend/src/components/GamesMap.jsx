@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
-import { DEFAULT_CENTER, DEFAULT_ZOOM } from "./leafletSetup";
+import { DEFAULT_CENTER, DEFAULT_ZOOM, TILE_LAYER_PROPS } from "./leafletSetup";
 import { searchAddress } from "../services/geocoding";
 
 function MapViewController({ center, zoom }) {
@@ -166,10 +166,7 @@ export default function GamesMap({
           scrollWheelZoom={true}
           style={{ height: "100%", width: "100%" }}
         >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
+          <TileLayer {...TILE_LAYER_PROPS} />
           <MapViewController center={mapCenter} zoom={mapZoom} />
 
           {userPosition && (

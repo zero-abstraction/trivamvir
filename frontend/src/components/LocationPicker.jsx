@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import { DEFAULT_CENTER, DEFAULT_ZOOM } from "./leafletSetup";
+import { DEFAULT_CENTER, DEFAULT_ZOOM, TILE_LAYER_PROPS } from "./leafletSetup";
 import { reverseGeocode, searchAddress } from "../services/geocoding";
 import "./LocationPicker.css";
 
@@ -225,10 +225,7 @@ export default function LocationPicker({
           scrollWheelZoom={false}
           style={{ height: "100%", width: "100%", borderRadius: "10px" }}
         >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
+          <TileLayer {...TILE_LAYER_PROPS} />
           <MapController center={mapCenter} zoom={mapZoom} />
           <ClickToPin onPick={(lat, lng) => handlePinSelected(lat, lng)} />
           {hasPin && (
