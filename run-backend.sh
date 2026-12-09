@@ -28,4 +28,4 @@ if ! "$PYTHON" manage.py migrate --noinput; then
     exit 1
 fi
 
-exec "$PYTHON" -m daphne -b 127.0.0.1 -p 8000 config.asgi:application
+exec "$PYTHON" -m uvicorn config.asgi:application --host 127.0.0.1 --port 8000

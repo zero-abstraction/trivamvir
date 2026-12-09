@@ -15,7 +15,7 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build
 
 
-# Stage 2: Production Django ASGI (Daphne) + WhiteNoise runtime
+# Stage 2: Production Django ASGI (Uvicorn) + WhiteNoise runtime
 FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

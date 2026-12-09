@@ -59,7 +59,6 @@ FRONTEND_DIST_DIR = BASE_DIR / 'frontend_dist'
 # Application definition
 
 INSTALLED_APPS = [
-    'daphne',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
