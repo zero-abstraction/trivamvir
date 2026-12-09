@@ -251,13 +251,19 @@ export function AccountSettingsPanel({ user, profile, onUpdated, onBack }) {
       <PanelBack onBack={onBack} />
       <h2 className="section-title">Account settings</h2>
       <form className="panel-form panel-form-stacked" onSubmit={handleSave} noValidate>
-        <input className="auth-input" placeholder="First name" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
-        <input className="auth-input" placeholder="Last name" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
-        <input className="auth-input" placeholder="Username" value={form.username} onChange={(e) => { setForm({ ...form, username: e.target.value }); if (fieldErrors.username) setFieldErrors((prev) => ({ ...prev, username: "" })); }} />
+        <label className="panel-label" htmlFor="account-first-name">First name</label>
+        <input id="account-first-name" className="auth-input" placeholder="First name" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+        <label className="panel-label" htmlFor="account-last-name">Last name</label>
+        <input id="account-last-name" className="auth-input" placeholder="Last name" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+        <label className="panel-label" htmlFor="account-username">Username</label>
+        <input id="account-username" className="auth-input" placeholder="Username" value={form.username} onChange={(e) => { setForm({ ...form, username: e.target.value }); if (fieldErrors.username) setFieldErrors((prev) => ({ ...prev, username: "" })); }} />
         <FieldError message={fieldErrors.username} />
-        <input className="auth-input" placeholder="Phone number" value={form.phone_number} onChange={(e) => setForm({ ...form, phone_number: e.target.value })} />
-        <input className="auth-input" placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-        <textarea className="auth-input" placeholder="Bio" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
+        <label className="panel-label" htmlFor="account-phone-number">Phone number</label>
+        <input id="account-phone-number" className="auth-input" placeholder="Phone number" value={form.phone_number} onChange={(e) => setForm({ ...form, phone_number: e.target.value })} />
+        <label className="panel-label" htmlFor="account-city">City</label>
+        <input id="account-city" className="auth-input" placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+        <label className="panel-label" htmlFor="account-bio">Bio</label>
+        <textarea id="account-bio" className="auth-input" placeholder="Bio" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
         <button type="submit" className="btn-primary" disabled={saving}>
           {saving ? "Saving..." : "Save account settings"}
         </button>
@@ -509,12 +515,12 @@ export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, o
 
       <div className="premium-plan-grid">
         <article className={`premium-plan-card ${!isPlus ? "selected" : ""}`}>
+          {!isPlus && <span className="premium-current-badge">CURRENT</span>}
           <div className="premium-plan-heading">
             <div>
               <span className="premium-plan-label">ESSENTIALS</span>
               <h3>Free</h3>
             </div>
-            {!isPlus && <span className="premium-current-badge">CURRENT</span>}
           </div>
           <p className="premium-price">₹0 <span>forever</span></p>
           <ul className="premium-feature-list">
@@ -529,12 +535,12 @@ export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, o
         </article>
 
         <article className={`premium-plan-card ${current?.plan === "monthly" && isPlus ? "selected" : ""}`}>
+          {current?.plan === "monthly" && isPlus && <span className="premium-current-badge">CURRENT</span>}
           <div className="premium-plan-heading">
             <div>
               <span className="premium-plan-label">PLUS</span>
               <h3>Monthly</h3>
             </div>
-            {current?.plan === "monthly" && isPlus && <span className="premium-current-badge">CURRENT</span>}
           </div>
           <p className="premium-price">₹99 <span>/ month</span></p>
           <ul className="premium-feature-list">
@@ -546,12 +552,12 @@ export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, o
         </article>
 
         <article className={`premium-plan-card premium-plan-featured ${current?.plan === "yearly" && isPlus ? "selected" : ""}`}>
+          {current?.plan === "yearly" && isPlus && <span className="premium-current-badge">CURRENT</span>}
           <div className="premium-plan-heading">
             <div>
               <span className="premium-plan-label">BEST VALUE · PLUS</span>
               <h3>Yearly</h3>
             </div>
-            {current?.plan === "yearly" && isPlus && <span className="premium-current-badge">CURRENT</span>}
           </div>
           <p className="premium-price">₹799 <span>/ year</span></p>
           <p className="premium-savings">Save ₹389 compared with monthly</p>

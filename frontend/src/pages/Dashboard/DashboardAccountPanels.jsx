@@ -11,7 +11,7 @@ const listFrom = (data) => (
 );
 
 function BackButton({ onBack }) {
-  return <button className="btn-secondary panel-back" onClick={onBack}>Back to profile</button>;
+  return <button className="btn-secondary panel-back" onClick={onBack}>Back to Discover</button>;
 }
 
 function formatRelativeTime(value) {

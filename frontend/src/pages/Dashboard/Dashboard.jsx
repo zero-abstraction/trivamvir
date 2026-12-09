@@ -174,6 +174,11 @@ function Dashboard({ initialTab = "discover" }) {
   });
   const [genderFilter, setGenderFilter] = useState("all");
   const [viewMode, setViewMode] = useState("list");
+
+  useEffect(() => {
+    setDataSuccess("");
+  }, [activeTab, selectedGameId]);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchActive, setIsSearchActive] = useState(false);
   const searchWrapRef = useRef(null);
@@ -1212,11 +1217,11 @@ function Dashboard({ initialTab = "discover" }) {
         )}
         {!selectedGame && activeTab === "chat" && !loading && (
           <ChatPanel
-            games={games.filter(
+            games={allGames.filter(
               (game) =>
-                game.host === user?.id ||
+                String(game.host) === String(user?.id) ||
                 participations.some(
-                  (p) => p.game === game.id && p.status === "confirmed"
+                  (p) => String(p.game) === String(game.id) && p.status === "confirmed"
                 )
             )}
             currentUserId={user?.id}
@@ -1386,21 +1391,21 @@ function Dashboard({ initialTab = "discover" }) {
         {!selectedGame && activeTab === "notifications" && !loading && (
           <NotificationsPanel
             currentUserId={user?.id}
-            onBack={() => setActiveTab("profile")}
+            onBack={() => setActiveTab("discover")}
             onOpenGame={openGameFromNotification}
           />
         )}
         {!selectedGame && activeTab === "account" && !loading && (
           <AccountPanel
-            onBack={() => setActiveTab("profile")}
+            onBack={() => setActiveTab("discover")}
             onSafetyChanged={refreshLists}
           />
         )}
         {!selectedGame && activeTab === "venue-owner" && !loading && (
-          <VenueOwnerPanel onBack={() => setActiveTab("profile")} />
+          <VenueOwnerPanel onBack={() => setActiveTab("discover")} />
         )}
         {!selectedGame && activeTab === "organizer" && !loading && (
-          <OrganizerPanel onBack={() => setActiveTab("profile")} />
+          <OrganizerPanel onBack={() => setActiveTab("discover")} />
         )}
         {!selectedGame && activeTab === "ratings" && !loading && (
           <RatingsPanel games={allGames} onBack={() => setActiveTab("discover")} />
@@ -1422,15 +1427,15 @@ function Dashboard({ initialTab = "discover" }) {
               setProfile(updatedProfile);
               if (updatedProfile?.city) setCity(updatedProfile.city);
             }}
-            onBack={() => setActiveTab("profile")}
+            onBack={() => setActiveTab("discover")}
           />
         )}
         {!selectedGame && activeTab === "verification" && !loading && (
-          <VerificationPanel onBack={() => setActiveTab("profile")} />
+          <VerificationPanel onBack={() => setActiveTab("discover")} />
         )}
         {!selectedGame && activeTab === "premium" && !loading && (
           <PremiumPanel
-            onBack={() => setActiveTab("profile")}
+            onBack={() => setActiveTab("discover")}
             profile={profile}
             sports={sports}
             onProfileUpdated={setProfile}
@@ -1439,8 +1444,8 @@ function Dashboard({ initialTab = "discover" }) {
         )}
         {!selectedGame && activeTab === "admin" && !loading && (
           <section className="dashboard-panel">
-            <button type="button" className="btn-secondary panel-back" onClick={() => setActiveTab("profile")}>
-              ← Back to profile
+            <button type="button" className="btn-secondary panel-back" onClick={() => setActiveTab("discover")}>
+              ← Back to Discover
             </button>
             <h2 className="section-title">Admin portal</h2>
             {user?.is_staff ? (
