@@ -114,7 +114,7 @@ function Login() {
             <input
               type="text"
               className="auth-input"
-              placeholder="e.g. Aarav Sharma"
+              placeholder="Enter your full name"
               value={name}
               onChange={(e) => {
                 setName(e.target.value);

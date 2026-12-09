@@ -20,7 +20,6 @@ import {
   ChatPanel,
   GameDetailsPanel,
   MyGamesPanel,
-  VenuesPanel,
 } from "./DashboardPanels";
 import {
   AccountPanel,
@@ -135,7 +134,6 @@ function Dashboard({ initialTab = "discover" }) {
   const [recommendedGames, setRecommendedGames] = useState([]);
   const [femalesOnlyGames, setFemalesOnlyGames] = useState([]);
   const [userCoords, setUserCoords] = useState({ lat: 28.6139, lng: 77.209 });
-  const [venues, setVenues] = useState([]);
   const [sports, setSports] = useState([]);
   const [currentSubscription, setCurrentSubscription] = useState(null);
   const [participations, setParticipations] = useState([]);
@@ -195,12 +193,11 @@ function Dashboard({ initialTab = "discover" }) {
       api("/api/profiles/me/"),
       api("/api/games/"),
       api("/api/games/my/").catch(() => []),
-      api("/api/venues/"),
       api("/api/participation/my/"),
       api("/api/sports/").catch(() => []),
       api("/api/subscriptions/current/"),
     ])
-      .then(([account, profileData, gamesData, hostedData, venuesData, participationsData, sportsData, subscriptionData]) => {
+      .then(([account, profileData, gamesData, hostedData, participationsData, sportsData, subscriptionData]) => {
         if (cancelled) return;
         if (profileNeedsOnboarding(profileData)) {
           navigate("/onboarding", { replace: true });
@@ -210,7 +207,6 @@ function Dashboard({ initialTab = "discover" }) {
         setProfile(profileData);
         setGames(listFrom(gamesData));
         setMyHostedGames(listFrom(hostedData));
-        setVenues(listFrom(venuesData));
         setParticipations(listFrom(participationsData));
         setSports(listFrom(sportsData));
         setCurrentSubscription(listFrom(subscriptionData)[0] || null);
@@ -331,16 +327,14 @@ function Dashboard({ initialTab = "discover" }) {
   }, [activeTab]);
 
   const refreshLists = async () => {
-    const [gamesData, hostedData, participationData, venuesData] = await Promise.all([
+    const [gamesData, hostedData, participationData] = await Promise.all([
       api("/api/games/"),
       api("/api/games/my/").catch(() => []),
       api("/api/participation/my/"),
-      api("/api/venues/"),
     ]);
     setGames(listFrom(gamesData));
     setMyHostedGames(listFrom(hostedData));
     setParticipations(listFrom(participationData));
-    setVenues(listFrom(venuesData));
   };
 
   useAutoRefresh(
@@ -623,7 +617,7 @@ function Dashboard({ initialTab = "discover" }) {
   ];
   const selectedGame = allGames.find((game) => game.id === selectedGameId);
 
-  const displayName = profile?.full_name?.split(" ")[0] || user?.username || "Aarav";
+  const displayName = profile?.full_name?.split(" ")[0] || user?.username || "Player";
   const avatarLetter = displayName.charAt(0).toUpperCase();
   const preferredSportsNames = (profile?.preferred_sports || [])
     .map((sport) => {
@@ -721,6 +715,10 @@ function Dashboard({ initialTab = "discover" }) {
     }
   };
 
+  if (loading) {
+    return <div className="app-viewport discover-screen" aria-busy="true" />;
+  }
+
   return (
     <div className="app-viewport discover-screen">
       {/* Scrollable Main Area */}
@@ -756,15 +754,21 @@ function Dashboard({ initialTab = "discover" }) {
               onClick={() => selectBottomTab("profile")}
               aria-label="Profile"
             >
-              {avatarLetter}
+              {profile?.profile_picture ? (
+                <img
+                  src={profile.profile_picture}
+                  alt=""
+                  className="profile-avatar-img"
+                />
+              ) : (
+                avatarLetter
+              )}
             </button>
           </div>
         </div>
 
         {dataError && <p className="panel-error" role="alert">{dataError}</p>}
         {dataSuccess && <p className="panel-success" role="status">{dataSuccess}</p>}
-        {loading && <p className="panel-empty">Loading your account and nearby games...</p>}
-
         {selectedGame && !loading && (
           <GameDetailsPanel
             game={selectedGame}
@@ -1180,7 +1184,6 @@ function Dashboard({ initialTab = "discover" }) {
             onClearInitialGame={() => setChatGameId("")}
           />
         )}
-        {!selectedGame && activeTab === "venues" && !loading && <VenuesPanel venues={venues} />}
         {!selectedGame && activeTab === "profile" && !loading && (
           <section className={`dashboard-panel player-profile-theme ${isPlus ? profile?.profile_theme || "default" : "default"}`}>
             <div className="profile-hero">
@@ -1419,13 +1422,6 @@ function Dashboard({ initialTab = "discover" }) {
         >
           <span className="tab-icon">➕</span>
           Create
-        </button>
-        <button
-          className={`tab-item ${!selectedGame && activeTab === "venues" ? "active" : ""}`}
-          onClick={() => selectBottomTab("venues")}
-        >
-          <span className="tab-icon">📍</span>
-          Venues
         </button>
         <button
           className={`tab-item ${!selectedGame && activeTab === "mygames" ? "active" : ""}`}

@@ -305,7 +305,7 @@ function EditProfile() {
         <input
           type="text"
           className="onboard-input"
-          placeholder="e.g. Aarav Sharma"
+          placeholder="Enter your full name"
           value={form.full_name}
           onChange={(e) => {
             setForm({ ...form, full_name: e.target.value });
