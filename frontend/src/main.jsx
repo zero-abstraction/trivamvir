@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 import { createRoot } from 'react-dom/client';
 import Splash from './pages/Splash/Splash';
 import Welcome from './pages/Welcome/Welcome';
@@ -26,9 +26,9 @@ const router = createBrowserRouter([
   { path: "/edit-profile", element: <EditProfile /> },
   { path: "/dashboard", element: <Dashboard /> },
   { path: "/discover", element: <Dashboard /> },
-  { path: "/portal/venue-owner", element: <Dashboard initialTab="venue-owner" /> },
-  { path: "/portal/organizer", element: <Dashboard initialTab="organizer" /> },
-  { path: "/portal/admin", element: <Dashboard initialTab="admin" /> },
+  { path: "/portal/venue-owner", element: <Navigate to="/dashboard" replace /> },
+  { path: "/portal/organizer", element: <Navigate to="/dashboard" replace /> },
+  { path: "/portal/admin", element: <Navigate to="/dashboard" replace /> },
   { path: "*", element: <Splash /> },
 ]);
 

@@ -25,39 +25,14 @@ function LoginSuccess() {
       }
 
       try {
-        const [account, profile] = await Promise.all([
-          api("/api/users/me/"),
-          api("/api/profiles/me/"),
-        ]);
+        const profile = await api("/api/profiles/me/");
         if (!cancelled) {
-          if (account.is_staff) {
-            setDestination("/portal/admin");
-            return;
-          }
           if (profileNeedsOnboarding(profile)) {
             setDestination("/onboarding");
             return;
           }
 
-          const [organizerResult, venuesResult] = await Promise.allSettled([
-            api("/api/organizers/me/"),
-            api("/api/venues/?mine=1"),
-          ]);
-          if (cancelled) return;
-
-          if (organizerResult.status === "fulfilled") {
-            setDestination("/portal/organizer");
-          } else if (organizerResult.reason.status !== 404) {
-            setError(organizerResult.reason.message);
-            setDestination("/dashboard");
-          } else if (venuesResult.status === "fulfilled" && venuesResult.value.length > 0) {
-            setDestination("/portal/venue-owner");
-          } else {
-            if (venuesResult.status === "rejected") {
-              setError(venuesResult.reason.message);
-            }
-            setDestination("/dashboard");
-          }
+          setDestination("/dashboard");
         }
       } catch (err) {
         if (!cancelled) {

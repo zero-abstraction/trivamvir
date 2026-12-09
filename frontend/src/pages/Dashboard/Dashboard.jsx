@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  API_BASE,
   api,
   applyTheme,
   clearSession,
@@ -14,8 +13,6 @@ import { useAutoRefresh } from "../../utils/useAutoRefresh";
 import { reverseGeocodeCity } from "../../services/geocoding";
 
 const LocationPicker = lazy(() => import("../../components/LocationPicker"));
-const VenueOwnerPortal = lazy(() => import("../VenuePortal/VenueOwnerPortal"));
-const OrganizerPortal = lazy(() => import("../OrganizerPortal/OrganizerPortal"));
 const GamesMap = lazy(() => import("../../components/GamesMap"));
 import PlayerProfileModal from "../../components/PlayerProfileModal";
 import PlayerRatingsSection from "../../components/PlayerRatingsSection";
@@ -28,8 +25,6 @@ import {
 import {
   AccountPanel,
   NotificationsPanel,
-  OrganizerPanel,
-  VenueOwnerPanel,
 } from "./DashboardAccountPanels";
 import {
   AccountSettingsPanel,
@@ -73,14 +68,6 @@ const APP_SCREEN_GROUPS = [
       { key: "Premium", label: "Premium" },
       { key: "Help", label: "Help & support" },
       { key: "Report", label: "Report & block" },
-    ],
-  },
-  {
-    group: "Web portals",
-    items: [
-      { key: "VenueLogin", label: "Venue owner" },
-      { key: "OrgLogin", label: "Organizer" },
-      { key: "AdminLogin", label: "Admin" },
     ],
   },
 ];
@@ -729,47 +716,11 @@ function Dashboard({ initialTab = "discover" }) {
         setSelectedGameId(null);
         setActiveTab("premium");
         return;
-      case "VenueLogin":
-        setSelectedGameId(null);
-        setActiveTab("venue-owner");
-        return;
-      case "OrgLogin":
-        setSelectedGameId(null);
-        setActiveTab("organizer");
-        return;
-      case "AdminLogin":
-        setSelectedGameId(null);
-        setActiveTab("admin");
-        return;
       default:
         setSelectedGameId(null);
         setActiveTab("discover");
     }
   };
-
-  if (!selectedGame && activeTab === "venue-owner" && !loading) {
-    return (
-      <Suspense fallback={<p className="panel-empty">Loading venue owner portal...</p>}>
-        <VenueOwnerPortal
-          user={user}
-          onBack={() => setActiveTab("discover")}
-          onLogout={handleLogout}
-        />
-      </Suspense>
-    );
-  }
-
-  if (!selectedGame && activeTab === "organizer" && !loading) {
-    return (
-      <Suspense fallback={<p className="panel-empty">Loading organizer portal...</p>}>
-        <OrganizerPortal
-          user={user}
-          onBack={() => setActiveTab("discover")}
-          onLogout={handleLogout}
-        />
-      </Suspense>
-    );
-  }
 
   return (
     <div className="app-viewport discover-screen">
@@ -1381,9 +1332,6 @@ function Dashboard({ initialTab = "discover" }) {
               <button className="btn-secondary" onClick={() => setActiveTab("account-settings")}>Account settings</button>
               <button className="btn-secondary" onClick={() => setActiveTab("notifications")}>Notifications</button>
               <button className="btn-secondary" onClick={() => setActiveTab("account")}>Account & safety</button>
-              <button className="btn-secondary" onClick={() => setActiveTab("venue-owner")}>Venue owner portal</button>
-              <button className="btn-secondary" onClick={() => setActiveTab("organizer")}>Organizer portal</button>
-              {user?.is_staff && <button className="btn-secondary" onClick={() => setActiveTab("admin")}>Admin portal</button>}
               <button className="btn-logout" onClick={handleLogout}>Log out</button>
             </div>
           </section>
@@ -1400,12 +1348,6 @@ function Dashboard({ initialTab = "discover" }) {
             onBack={() => setActiveTab("discover")}
             onSafetyChanged={refreshLists}
           />
-        )}
-        {!selectedGame && activeTab === "venue-owner" && !loading && (
-          <VenueOwnerPanel onBack={() => setActiveTab("discover")} />
-        )}
-        {!selectedGame && activeTab === "organizer" && !loading && (
-          <OrganizerPanel onBack={() => setActiveTab("discover")} />
         )}
         {!selectedGame && activeTab === "ratings" && !loading && (
           <RatingsPanel games={allGames} onBack={() => setActiveTab("discover")} />
@@ -1441,22 +1383,6 @@ function Dashboard({ initialTab = "discover" }) {
             onProfileUpdated={setProfile}
             onSubscriptionChanged={setCurrentSubscription}
           />
-        )}
-        {!selectedGame && activeTab === "admin" && !loading && (
-          <section className="dashboard-panel">
-            <button type="button" className="btn-secondary panel-back" onClick={() => setActiveTab("discover")}>
-              ← Back to Discover
-            </button>
-            <h2 className="section-title">Admin portal</h2>
-            {user?.is_staff ? (
-              <>
-                <p className="panel-copy">Manage users, venues, organizers, reports, support requests, and platform data.</p>
-                <a className="btn-primary" href={`${API_BASE}/admin/`} target="_blank" rel="noreferrer">Open Django admin</a>
-              </>
-            ) : (
-              <p className="panel-error">Admin portal requires a staff account. Sign in with an admin account to access Django Admin.</p>
-            )}
-          </section>
         )}
       </div>
 
@@ -1532,7 +1458,7 @@ function Dashboard({ initialTab = "discover" }) {
             <div className="drawer-head">
               <div>
                 <h2 className="drawer-title">TRIVAMVIR</h2>
-                <p className="drawer-sub">All app screens & portals</p>
+                <p className="drawer-sub">All app screens</p>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <button
