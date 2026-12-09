@@ -172,7 +172,6 @@ function Dashboard({ initialTab = "discover" }) {
   const searchInputRef = useRef(null);
   const [city, setCity] = useState("Delhi");
   const [currentLocation, setCurrentLocation] = useState("");
-  const [showProfileModal, setShowProfileModal] = useState(false);
   const [inspectingHost, setInspectingHost] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showScreensMenu, setShowScreensMenu] = useState(false);
@@ -317,7 +316,7 @@ function Dashboard({ initialTab = "discover" }) {
 
   useEffect(() => {
     if (!getToken()) return;
-    if (activeTab !== "profile" && !showProfileModal) return;
+    if (activeTab !== "profile") return;
     let cancelled = false;
     api("/api/profiles/me/")
       .then((profileData) => {
@@ -329,7 +328,7 @@ function Dashboard({ initialTab = "discover" }) {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, showProfileModal]);
+  }, [activeTab]);
 
   const refreshLists = async () => {
     const [gamesData, hostedData, participationData, venuesData] = await Promise.all([
@@ -347,7 +346,7 @@ function Dashboard({ initialTab = "discover" }) {
   useAutoRefresh(
     async () => {
       await refreshLists();
-      if (activeTab === "profile" || showProfileModal) {
+      if (activeTab === "profile") {
         const profileData = await api("/api/profiles/me/");
         setProfile(profileData);
       }
@@ -754,7 +753,7 @@ function Dashboard({ initialTab = "discover" }) {
             </button>
             <button
               className="profile-avatar-btn"
-              onClick={() => setShowProfileModal(true)}
+              onClick={() => selectBottomTab("profile")}
               aria-label="Profile"
             >
               {avatarLetter}
@@ -1503,70 +1502,6 @@ function Dashboard({ initialTab = "discover" }) {
               ))}
             </div>
           </aside>
-        </div>
-      )}
-
-      {/* Profile Modal */}
-      {showProfileModal && (
-        <div className="modal-overlay" onClick={() => setShowProfileModal(false)}>
-          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div className="avatar-circle-lg">{avatarLetter}</div>
-              <h2>{profile?.full_name || displayName}</h2>
-              <p className="modal-sub">@{user?.username} · {city}</p>
-            </div>
-
-            <div className="modal-info">
-              <div className="info-row">
-                <span>Player Rating</span>
-                <strong>
-                  {profile?.average_rating !== null && profile?.average_rating !== undefined
-                    ? `★ ${Number(profile.average_rating).toFixed(1)} (${profile.ratings_count || 0})`
-                    : "No ratings yet"}
-                </strong>
-              </div>
-              <div className="info-row">
-                <span>Skill Level</span>
-                <strong>{profile?.skill_level || "Intermediate"}</strong>
-              </div>
-              <div className="info-row">
-                <span>Phone</span>
-                <strong>+91 {user?.phone_number || "98765 43210"}</strong>
-              </div>
-              <div className="info-row">
-                <span>Email</span>
-                <strong>{user?.email || "player@trivamvir.com"}</strong>
-              </div>
-            </div>
-
-            <div className="modal-buttons">
-              <button
-                className="btn-primary"
-                onClick={() => {
-                  setShowProfileModal(false);
-                  setSelectedGameId(null);
-                  setActiveTab("profile");
-                }}
-              >
-                View Full Profile
-              </button>
-              <button
-                className="btn-secondary"
-                onClick={() => {
-                  setShowProfileModal(false);
-                  navigate("/onboarding");
-                }}
-              >
-                Edit Sports & Profile
-              </button>
-              <button
-                className="btn-logout"
-                onClick={handleLogout}
-              >
-                Log Out
-              </button>
-            </div>
-          </div>
         </div>
       )}
 
