@@ -163,6 +163,25 @@ else:
         },
     }
 
+_use_memory_cache = (
+    (RUNNING_TESTS and not _has_explicit_redis and os.environ.get('USE_REDIS_IN_TESTS') != '1')
+    or os.environ.get('USE_IN_MEMORY_CACHE', '').lower() in ('1', 'true', 'yes')
+)
+
+if _use_memory_cache:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        },
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+        },
+    }
+
 
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
@@ -280,10 +299,24 @@ STORAGES = {
 }
 
 
-# Email
+# Email (auto-enables SMTP when EMAIL_HOST is provided)
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '').strip()
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', '').strip().lower() in ('1', 'true', 'yes')
+EMAIL_USE_TLS = (
+    False
+    if EMAIL_USE_SSL
+    else os.environ.get('EMAIL_USE_TLS', 'True').strip().lower() in ('1', 'true', 'yes')
+)
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'Trivamvir <noreply@trivamvir.in>')
 EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',
-    'django.core.mail.backends.console.EmailBackend',
+    'django.core.mail.backends.smtp.EmailBackend'
+    if EMAIL_HOST
+    else 'django.core.mail.backends.console.EmailBackend',
 )
 
 AUTH_USER_MODEL = 'users.User'
@@ -295,6 +328,10 @@ _renderers = ['rest_framework.renderers.JSONRenderer']
 if DEBUG:
     _renderers.append('rest_framework.renderers.BrowsableAPIRenderer')
 
+_default_auth_throttle = '10000/minute' if RUNNING_TESTS else '10/minute'
+_default_anon_throttle = '10000/minute' if RUNNING_TESTS else '60/minute'
+_default_user_throttle = '10000/minute' if RUNNING_TESTS else '300/minute'
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.TokenAuthentication',
@@ -304,6 +341,16 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
     'DEFAULT_RENDERER_CLASSES': _renderers,
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+        'rest_framework.throttling.ScopedRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': os.environ.get('DRF_THROTTLE_ANON', _default_anon_throttle),
+        'user': os.environ.get('DRF_THROTTLE_USER', _default_user_throttle),
+        'auth': os.environ.get('DRF_THROTTLE_AUTH', _default_auth_throttle),
+    },
 }
 
 

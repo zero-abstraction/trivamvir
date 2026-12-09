@@ -339,3 +339,40 @@ class ProductionConfigAndRedisTests(TestCase):
         group_name, event = fake_layer.group_send.call_args[0]
         self.assertEqual(group_name, f'game_chat_{game.id}')
         self.assertEqual(event['payload']['message'], 'Via HTTP')
+
+    def test_auth_login_is_rate_throttled_when_limit_exceeded(self):
+        from django.core.cache import cache
+        from rest_framework.throttling import ScopedRateThrottle
+
+        cache.clear()
+        orig_rates = dict(ScopedRateThrottle.THROTTLE_RATES)
+        ScopedRateThrottle.THROTTLE_RATES = {**orig_rates, 'auth': '2/minute', 'anon': '100/minute', 'user': '100/minute'}
+        try:
+            client = APIClient()
+            r1 = client.post('/api/users/login/', {'email': 'nobody@example.com', 'password': 'bad'}, format='json')
+            r2 = client.post('/api/users/login/', {'email': 'nobody@example.com', 'password': 'bad'}, format='json')
+            r3 = client.post('/api/users/login/', {'email': 'nobody@example.com', 'password': 'bad'}, format='json')
+            self.assertEqual(r1.status_code, 400)
+            self.assertEqual(r2.status_code, 400)
+            self.assertEqual(r3.status_code, 429)
+        finally:
+            ScopedRateThrottle.THROTTLE_RATES = orig_rates
+            cache.clear()
+
+    def test_email_backend_auto_selects_smtp_when_email_host_set(self):
+        import importlib
+        import os
+        from unittest.mock import patch
+        import config.settings as cfg
+
+        with patch.dict(os.environ, {'EMAIL_HOST': 'smtp.example.com', 'DJANGO_SECRET_KEY': 'test-key-for-reload'}, clear=False):
+            os.environ.pop('EMAIL_BACKEND', None)
+            importlib.reload(cfg)
+            self.assertEqual(cfg.EMAIL_BACKEND, 'django.core.mail.backends.smtp.EmailBackend')
+            self.assertEqual(cfg.EMAIL_HOST, 'smtp.example.com')
+
+        with patch.dict(os.environ, {'DJANGO_SECRET_KEY': 'test-key-for-reload'}, clear=False):
+            os.environ.pop('EMAIL_HOST', None)
+            os.environ.pop('EMAIL_BACKEND', None)
+            importlib.reload(cfg)
+            self.assertEqual(cfg.EMAIL_BACKEND, 'django.core.mail.backends.console.EmailBackend')

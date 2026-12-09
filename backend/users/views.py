@@ -29,6 +29,7 @@ def needs_onboarding(user):
 class RegisterView(APIView):
 
     permission_classes = []
+    throttle_scope = 'auth'
 
     def post(self, request):
 
@@ -57,6 +58,7 @@ class RegisterView(APIView):
 class LoginView(APIView):
 
     permission_classes = []
+    throttle_scope = 'auth'
 
     def post(self, request):
 

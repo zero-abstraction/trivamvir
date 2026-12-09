@@ -3,13 +3,13 @@ services:
     image: postgis/postgis:16-3.4-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: trivamvir
-      POSTGRES_USER: trivamvir
-      POSTGRES_PASSWORD: trivamvir-dev-password
+      POSTGRES_DB: ${POSTGRES_DB:-trivamvir}
+      POSTGRES_USER: ${POSTGRES_USER:-trivamvir}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (run ./scripts/setup-prod-env.sh)}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U trivamvir -d trivamvir"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trivamvir} -d ${POSTGRES_DB:-trivamvir}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -17,7 +17,9 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: redis-server --appendonly yes
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (run ./scripts/setup-prod-env.sh)}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     volumes:
       - redis_data:/data
     healthcheck:
@@ -36,17 +38,36 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    env_file:
+      - .env
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       DJANGO_DEBUG: "False"
-      DJANGO_SECRET_KEY: "replace-this-with-a-real-random-secret-key-in-production"
-      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
-      DJANGO_ALLOW_HTTP: "1"
-      DATABASE_URL: "postgresql://trivamvir:trivamvir-dev-password@db:5432/trivamvir"
-      REDIS_URL: "redis://redis:6379/0"
-      RUN_MIGRATIONS: "1"
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-trivamvir}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-trivamvir}}
+      REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD}@redis:6379/0}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-1}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
 
 volumes:
   postgres_data:
   redis_data:
+  caddy_data:
+  caddy_config:

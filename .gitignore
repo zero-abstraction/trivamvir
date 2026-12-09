@@ -12,6 +12,9 @@ backend/frontend_dist/
 # Environment variables
 .env
 
+# Backups
+backups/
+
 # Frontend
 frontend/node_modules/
 frontend/dist/
