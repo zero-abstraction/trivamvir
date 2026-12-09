@@ -1,4 +1,8 @@
-export const API_BASE = "http://127.0.0.1:8000";
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
+
+export const API_BASE =
+  RAW_API_BASE || (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
+
 const TOKEN_KEY = "trivamvir_token";
 const THEME_KEY = "trivamvir_theme";
 
@@ -28,7 +32,14 @@ export function getToken() {
 }
 
 export function getChatWebSocketUrl(gameId) {
-  const wsBase = API_BASE.replace(/^http/i, "ws");
+  let wsBase;
+  if (/^https?:\/\//i.test(API_BASE)) {
+    wsBase = API_BASE.replace(/^http/i, "ws");
+  } else {
+    const proto = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss:" : "ws:";
+    const host = typeof window !== "undefined" ? window.location.host : "127.0.0.1:8000";
+    wsBase = `${proto}//${host}${API_BASE}`;
+  }
   const token = getToken();
   const query = token ? `?token=${encodeURIComponent(token)}` : "";
   return `${wsBase}/ws/chat/${gameId}/${query}`;
@@ -76,7 +87,7 @@ export async function api(path, { method = "GET", body, auth = true } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new Error("Could not reach the server at http://127.0.0.1:8000.");
+    throw new Error("Could not reach the server. Please check your connection and try again.");
   }
 
   const data = await response.json().catch(() => ({}));

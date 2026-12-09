@@ -1,3 +1,5 @@
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.db.models import Q
 from rest_framework import generics
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -71,8 +73,28 @@ class GameChatListCreateView(generics.ListCreateAPIView):
         if not allowed:
             raise ValidationError(reason)
 
-        serializer.instance = create_game_chat_message(
+        msg = create_game_chat_message(
             game=game,
             user=user,
             message_text=serializer.validated_data['message'],
         )
+        serializer.instance = msg
+
+        channel_layer = get_channel_layer()
+        if channel_layer is not None:
+            payload = {
+                'id': msg.id,
+                'game': msg.game_id,
+                'sender': msg.sender_id,
+                'sender_username': user.username,
+                'message': msg.message,
+                'created_at': msg.created_at.isoformat(),
+            }
+            try:
+                async_to_sync(channel_layer.group_send)(
+                    f'game_chat_{game.id}',
+                    {'type': 'chat.message', 'payload': payload},
+                )
+            except Exception:
+                # Message is already persisted in DB; ignore transient layer broadcast failures.
+                pass

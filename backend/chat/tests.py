@@ -293,3 +293,49 @@ class GameChatWebSocketTests(TransactionTestCase):
         )()
         self.assertEqual(count, 0)
         await comm.disconnect()
+
+
+class ProductionConfigAndRedisTests(TestCase):
+    def test_health_endpoint_returns_ok(self):
+        resp = APIClient().get('/api/health/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data if hasattr(resp, 'data') else resp.json()['status'], 'ok')
+
+    def test_redis_url_builder_supports_standard_and_azure_tls_redis(self):
+        import os
+        from unittest.mock import patch
+        from config.settings import _build_redis_url
+
+        with patch.dict(os.environ, {'REDIS_URL': '', 'REDIS_HOST': 'mycache.redis.cache.windows.net', 'REDIS_PASSWORD': 's3cr3t+key', 'REDIS_SSL': '1'}, clear=False):
+            url = _build_redis_url()
+            self.assertTrue(url.startswith('rediss://:'))
+            self.assertIn('@mycache.redis.cache.windows.net:6380/0', url)
+
+        with patch.dict(os.environ, {'REDIS_URL': 'redis://redis:6379/2'}, clear=False):
+            self.assertEqual(_build_redis_url(), 'redis://redis:6379/2')
+
+    def test_http_post_broadcasts_to_channel_layer_group(self):
+        from unittest.mock import AsyncMock, patch
+
+        host = User.objects.create_user(email='h2@example.com', username='h2', password='pw')
+        game = Game.objects.create(
+            host=host,
+            title='Redis Broadcast Match',
+            sport='badminton',
+            venue_name='Arena',
+            address='Delhi',
+            date_time=timezone.now() + timezone.timedelta(hours=4),
+            max_players=4,
+        )
+        client = APIClient()
+        client.force_authenticate(host)
+
+        fake_layer = type('FakeLayer', (), {'group_send': AsyncMock()})()
+        with patch('chat.views.get_channel_layer', return_value=fake_layer):
+            resp = client.post('/api/chat/', {'game': game.id, 'message': 'Via HTTP'}, format='json')
+
+        self.assertEqual(resp.status_code, 201)
+        fake_layer.group_send.assert_awaited_once()
+        group_name, event = fake_layer.group_send.call_args[0]
+        self.assertEqual(group_name, f'game_chat_{game.id}')
+        self.assertEqual(event['payload']['message'], 'Via HTTP')
