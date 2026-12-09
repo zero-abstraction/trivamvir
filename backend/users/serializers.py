@@ -80,6 +80,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'first_name',
             'last_name',
             'phone_number',
+            'is_email_verified',
             'is_verified',
             'is_staff',
             'is_superuser',
@@ -89,6 +90,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'email',
+            'is_email_verified',
             'is_verified',
             'is_staff',
             'is_superuser',

@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import User
+from .models import EmailVerificationToken, User
 
 
 @admin.register(User)
@@ -13,6 +13,7 @@ class UserAdmin(BaseUserAdmin):
         'email',
         'username',
         'phone_number',
+        'is_email_verified',
         'is_verified',
         'is_staff'
     ]
@@ -40,6 +41,7 @@ class UserAdmin(BaseUserAdmin):
                 'is_active',
                 'is_staff',
                 'is_superuser',
+                'is_email_verified',
                 'is_verified',
                 'groups',
                 'user_permissions'
@@ -65,3 +67,10 @@ class UserAdmin(BaseUserAdmin):
             ),
         }),
     )
+
+
+@admin.register(EmailVerificationToken)
+class EmailVerificationTokenAdmin(admin.ModelAdmin):
+    list_display = ['user', 'email', 'expires_at', 'used_at', 'created_at']
+    search_fields = ['email', 'user__username']
+    readonly_fields = ['token', 'created_at', 'used_at']

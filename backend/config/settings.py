@@ -319,6 +319,12 @@ EMAIL_BACKEND = os.environ.get(
     else 'django.core.mail.backends.console.EmailBackend',
 )
 
+# Azure Communication Services (Email Verification)
+ACS_CONNECTION_STRING = os.environ.get('ACS_CONNECTION_STRING', '').strip()
+ACS_SENDER_ADDRESS = os.environ.get('ACS_SENDER_ADDRESS', '').strip()
+FRONTEND_APP_URL = os.environ.get('FRONTEND_APP_URL', '').strip().rstrip('/')
+EMAIL_VERIFICATION_EXPIRY_HOURS = int(os.environ.get('EMAIL_VERIFICATION_EXPIRY_HOURS', '24'))
+
 AUTH_USER_MODEL = 'users.User'
 AUTHENTICATION_BACKENDS = [
     'users.authentication.EmailOrPhoneBackend',

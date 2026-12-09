@@ -10,6 +10,7 @@ import {
 } from "../../api";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 import { useAutoRefresh } from "../../utils/useAutoRefresh";
+import { checkGeolocationPermission } from "../../utils/geolocation";
 import { reverseGeocodeCity } from "../../services/geocoding";
 
 const LocationPicker = lazy(() => import("../../components/LocationPicker"));
@@ -248,38 +249,65 @@ function Dashboard({ initialTab = "discover" }) {
     };
   }, [isSearchActive]);
 
+  const [emailVerifyStatus, setEmailVerifyStatus] = useState("");
+  const [emailVerifyError, setEmailVerifyError] = useState("");
+  const [resendingEmailVerify, setResendingEmailVerify] = useState(false);
+
+  const handleResendEmailVerification = async () => {
+    setEmailVerifyStatus("");
+    setEmailVerifyError("");
+    setResendingEmailVerify(true);
+    try {
+      const res = await api("/api/users/resend-verification/", {
+        method: "POST",
+        body: {},
+      });
+      setEmailVerifyStatus(res.message || "Verification link sent.");
+      if (res.is_email_verified) {
+        setUser((prev) => (prev ? { ...prev, is_email_verified: true } : prev));
+      }
+    } catch (err) {
+      setEmailVerifyError(err.message || "Could not send verification email.");
+    } finally {
+      setResendingEmailVerify(false);
+    }
+  };
+
   const handleLogout = () => {
     clearSession();
     navigate("/login", { replace: true });
   };
 
   useEffect(() => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) return;
     let cancelled = false;
     const controller = new AbortController();
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        if (cancelled) return;
-        setUserCoords({ lat, lng });
+    checkGeolocationPermission().then((state) => {
+      if (cancelled || state !== "granted") return;
 
-        reverseGeocodeCity(lat, lng, { signal: controller.signal })
-          .then((place) => {
-            if (!cancelled && place) {
-              setCurrentLocation(place);
-            }
-          })
-          .catch(() => {
-            // Keep profile/default city when reverse geocoding is unavailable
-          });
-      },
-      () => {
-        // Keep default coordinates when geolocation is denied/unavailable
-      },
-      { timeout: 5000 }
-    );
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          if (cancelled) return;
+          setUserCoords({ lat, lng });
+
+          reverseGeocodeCity(lat, lng, { signal: controller.signal })
+            .then((place) => {
+              if (!cancelled && place) {
+                setCurrentLocation(place);
+              }
+            })
+            .catch(() => {
+              // Keep profile/default city when reverse geocoding is unavailable
+            });
+        },
+        () => {
+          // Keep default coordinates when geolocation is denied/unavailable
+        },
+        { timeout: 8000 }
+      );
+    });
 
     return () => {
       cancelled = true;
@@ -1255,8 +1283,30 @@ function Dashboard({ initialTab = "discover" }) {
               </div>
               <div className="info-row">
                 <span>Email</span>
-                <strong>{user?.email || "Not set"}</strong>
+                <strong>
+                  {user?.email || "Not set"}{" "}
+                  {user?.email && (
+                    <span className={`level-badge ${user?.is_email_verified ? "verified-badge" : ""}`}>
+                      {user?.is_email_verified ? "Verified" : "Not verified"}
+                    </span>
+                  )}
+                </strong>
               </div>
+              {user?.email && !user?.is_email_verified && (
+                <div className="info-row" style={{ alignItems: "center", gap: 8 }}>
+                  <span>Email verification</span>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={resendingEmailVerify}
+                    onClick={handleResendEmailVerification}
+                  >
+                    {resendingEmailVerify ? "Sending..." : "Send verification email"}
+                  </button>
+                </div>
+              )}
+              {emailVerifyStatus && <p className="panel-hint">{emailVerifyStatus}</p>}
+              {emailVerifyError && <p className="panel-error">{emailVerifyError}</p>}
               <div className="info-row">
                 <span>Phone</span>
                 <strong>{user?.phone_number || "Not set"}</strong>

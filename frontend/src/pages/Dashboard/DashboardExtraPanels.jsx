@@ -277,18 +277,44 @@ export function AccountSettingsPanel({ user, profile, onUpdated, onBack }) {
 export function VerificationPanel({ onBack }) {
   const [verification, setVerification] = useState(null);
   const [phone, setPhone] = useState("");
+  const [accountUser, setAccountUser] = useState(null);
+  const [resendingEmail, setResendingEmail] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [phoneError, setPhoneError] = useState("");
 
   useEffect(() => {
-    api("/api/verification/me/")
-      .then((data) => {
+    Promise.all([
+      api("/api/verification/me/"),
+      api("/api/users/me/").catch(() => null),
+    ])
+      .then(([data, userData]) => {
         setVerification(data);
         setPhone(data?.phone_number || "");
+        if (userData) setAccountUser(userData);
       })
       .catch((err) => setError(err.message));
   }, []);
+
+  const resendEmailVerification = async () => {
+    setError("");
+    setMessage("");
+    setResendingEmail(true);
+    try {
+      const res = await api("/api/users/resend-verification/", {
+        method: "POST",
+        body: {},
+      });
+      setMessage(res.message || "Verification email sent.");
+      if (res.is_email_verified) {
+        setAccountUser((prev) => (prev ? { ...prev, is_email_verified: true } : prev));
+      }
+    } catch (err) {
+      setError(err.message || "Could not send verification email.");
+    } finally {
+      setResendingEmail(false);
+    }
+  };
 
   const submitVerification = async (e) => {
     e.preventDefault();
@@ -322,6 +348,10 @@ export function VerificationPanel({ onBack }) {
       <h2 className="section-title">Player verification</h2>
       <div className="modal-info">
         <div className="info-row">
+          <span>Email verified</span>
+          <strong>{accountUser?.is_email_verified ? "Yes" : "No"}</strong>
+        </div>
+        <div className="info-row">
           <span>Identity status</span>
           <strong>{verification?.identity_status || "not_started"}</strong>
         </div>
@@ -334,6 +364,18 @@ export function VerificationPanel({ onBack }) {
           <strong>{verification?.identity_document_submitted ? "Submitted" : "Not submitted"}</strong>
         </div>
       </div>
+      {accountUser && !accountUser.is_email_verified && (
+        <div style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={resendingEmail}
+            onClick={resendEmailVerification}
+          >
+            {resendingEmail ? "Sending..." : `Send verification link to ${accountUser.email}`}
+          </button>
+        </div>
+      )}
       <form className="panel-form panel-form-stacked" onSubmit={submitVerification} noValidate>
         <input
           type="tel"

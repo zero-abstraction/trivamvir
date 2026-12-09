@@ -41,6 +41,10 @@ function Login() {
       setFieldErrors(errors);
       return;
     }
+    if (isRegister && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setFieldErrors({ email: "Please enter a valid email address." });
+      return;
+    }
     if (isRegister && password !== confirmPassword) {
       setFieldErrors({ confirmPassword: "Passwords do not match." });
       return;
@@ -72,7 +76,11 @@ function Login() {
         saveSession(data.token);
         navigate("/login-success", {
           replace: true,
-          state: { needsOnboarding: Boolean(data.needs_onboarding) },
+          state: {
+            needsOnboarding: Boolean(data.needs_onboarding),
+            registeredEmail: payload.email,
+            verificationEmailSent: Boolean(data.verification_email_sent),
+          },
         });
       } else {
         // Login flow: identifier can be phone number or email
@@ -139,6 +147,9 @@ function Login() {
                 if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: "" }));
               }}
             />
+            <span className="auth-terms" style={{ textAlign: "left", marginTop: 2 }}>
+              We'll send a verification link to this email.
+            </span>
             <FieldError message={fieldErrors.email} />
 
             <label className="auth-label">Username</label>

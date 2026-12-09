@@ -82,6 +82,14 @@ function LoginSuccess() {
             : "Checking your account status..."}
         </p>
 
+        {location.state?.registeredEmail && (
+          <p className="success-desc" style={{ marginTop: 8, fontSize: "0.92rem" }}>
+            {location.state.verificationEmailSent
+              ? `Verification link sent to ${location.state.registeredEmail}. Please check your inbox.`
+              : `Account created for ${location.state.registeredEmail}. You can request a verification link from your Profile tab.`}
+          </p>
+        )}
+
         {error && <div className="success-error">{error}</div>}
 
         <div className="success-redirect-badge">

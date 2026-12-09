@@ -236,11 +236,15 @@ export function NotificationsPanel({ currentUserId, onBack, onOpenGame }) {
 }
 
 export function AccountPanel({ onBack, onSafetyChanged }) {
+  const [accountUser, setAccountUser] = useState(null);
   const [verification, setVerification] = useState(null);
   const [subscription, setSubscription] = useState(null);
   const [blocked, setBlocked] = useState([]);
   const [reports, setReports] = useState([]);
   const [tickets, setTickets] = useState([]);
+  const [emailVerifyAck, setEmailVerifyAck] = useState("");
+  const [emailVerifyErr, setEmailVerifyErr] = useState("");
+  const [resendingEmail, setResendingEmail] = useState(false);
   const [blockedUserTarget, setBlockedUserTarget] = useState("");
   const [reportedUserTarget, setReportedUserTarget] = useState("");
   const [reportReason, setReportReason] = useState("other");
@@ -269,18 +273,40 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
     }
   };
 
+  const handleResendEmailVerification = async () => {
+    setEmailVerifyAck("");
+    setEmailVerifyErr("");
+    setResendingEmail(true);
+    try {
+      const res = await api("/api/users/resend-verification/", {
+        method: "POST",
+        body: {},
+      });
+      setEmailVerifyAck(res.message || "Verification email sent.");
+      if (res.is_email_verified) {
+        setAccountUser((prev) => (prev ? { ...prev, is_email_verified: true } : prev));
+      }
+    } catch (requestError) {
+      setEmailVerifyErr(requestError.message || "Could not send verification email.");
+    } finally {
+      setResendingEmail(false);
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     setLoadingTickets(true);
     Promise.allSettled([
+      api("/api/users/me/"),
       api("/api/verification/me/"),
       api("/api/subscriptions/current/"),
       api("/api/safety/blocked/"),
       api("/api/safety/reports/"),
       api("/api/support/"),
     ])
-      .then(([verificationRes, subscriptionRes, blockedRes, reportRes, ticketRes]) => {
+      .then(([userRes, verificationRes, subscriptionRes, blockedRes, reportRes, ticketRes]) => {
         if (cancelled) return;
+        if (userRes.status === "fulfilled") setAccountUser(userRes.value);
         if (verificationRes.status === "fulfilled") setVerification(verificationRes.value);
         if (subscriptionRes.status === "fulfilled") {
           setSubscription(listFrom(subscriptionRes.value)[0] || null);
@@ -467,10 +493,25 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
       <article className="game-card">
         <h3 className="game-card-title">Verification</h3>
         <p className="panel-copy">
+          Email: {accountUser?.is_email_verified ? "Verified" : "Not verified"} ·
           Phone: {verification?.is_phone_verified ? "Verified" : "Not verified"} ·
           Identity: {verification?.identity_status || "Loading"}
         </p>
-        <p className="panel-hint">Verification is reviewed by the platform; this prototype does not send SMS or store identity documents.</p>
+        {accountUser && !accountUser.is_email_verified && (
+          <div style={{ marginTop: 8 }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={resendingEmail}
+              onClick={handleResendEmailVerification}
+            >
+              {resendingEmail ? "Sending..." : `Verify ${accountUser.email}`}
+            </button>
+          </div>
+        )}
+        {emailVerifyAck && <p className="panel-hint">{emailVerifyAck}</p>}
+        {emailVerifyErr && <p className="panel-error" role="alert">{emailVerifyErr}</p>}
+        <p className="panel-hint">Identity verification is reviewed by the platform; email verification uses a direct link sent to your inbox.</p>
       </article>
 
       <article className="game-card">
