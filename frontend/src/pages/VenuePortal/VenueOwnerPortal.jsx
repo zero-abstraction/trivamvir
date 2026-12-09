@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "../../api";
 import logoImg from "../../assets/Logo.png";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
+import { useAutoRefresh } from "../../utils/useAutoRefresh";
 import "./VenueOwnerPortal.css";
 
 const LocationPicker = lazy(() => import("../../components/LocationPicker"));
@@ -73,42 +74,45 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
     "Show my venue on TRIVAMVIR": true,
   });
 
+  const applyPortalState = (data, { syncForms = false } = {}) => {
+    setRegistered(data.registered !== false);
+    if (syncForms && data.venue) {
+      setVenueProfile({
+        name: data.venue.name || "",
+        address: data.venue.address || "",
+        latitude: data.venue.latitude != null ? Number(data.venue.latitude) : null,
+        longitude: data.venue.longitude != null ? Number(data.venue.longitude) : null,
+        hours: data.venue.opening_hours_text || "",
+        amenities: data.venue.amenities || "",
+      });
+    }
+    const loadedCourts = Array.isArray(data.courts) ? data.courts : [];
+    const loadedBookings = Array.isArray(data.bookings) ? data.bookings : [];
+    const loadedGames = Array.isArray(data.games) ? data.games : [];
+    setDbCourts(loadedCourts);
+    setDbBookings(loadedBookings);
+    setDbGames(loadedGames);
+    if (Array.isArray(data.notifications)) setDbNotifications(data.notifications);
+    if (Array.isArray(data.slot_blocks)) {
+      const nextGrid = {};
+      data.slot_blocks.forEach((b) => {
+        nextGrid[`${b.court_label}::${b.slot_label}`] = b.is_blocked ? "blocked" : "open";
+      });
+      setGrid(nextGrid);
+    }
+    if (syncForms && data.config) {
+      if (data.config.pricing_tiers) setPrices(data.config.pricing_tiers);
+      if (data.config.promotions) setPromos((p) => ({ ...p, ...data.config.promotions }));
+      if (data.config.featured_games) setFeatured(data.config.featured_games);
+      if (data.config.settings) setSettingsToggles((s) => ({ ...s, ...data.config.settings }));
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     api("/api/venues/portal/state/")
       .then((data) => {
-        if (cancelled) return;
-        setRegistered(data.registered !== false);
-        if (data.venue) {
-          setVenueProfile({
-            name: data.venue.name || "",
-            address: data.venue.address || "",
-            latitude: data.venue.latitude != null ? Number(data.venue.latitude) : null,
-            longitude: data.venue.longitude != null ? Number(data.venue.longitude) : null,
-            hours: data.venue.opening_hours_text || "",
-            amenities: data.venue.amenities || "",
-          });
-        }
-        const loadedCourts = Array.isArray(data.courts) ? data.courts : [];
-        const loadedBookings = Array.isArray(data.bookings) ? data.bookings : [];
-        const loadedGames = Array.isArray(data.games) ? data.games : [];
-        setDbCourts(loadedCourts);
-        setDbBookings(loadedBookings);
-        setDbGames(loadedGames);
-        if (Array.isArray(data.notifications)) setDbNotifications(data.notifications);
-        if (Array.isArray(data.slot_blocks)) {
-          const nextGrid = {};
-          data.slot_blocks.forEach((b) => {
-            nextGrid[`${b.court_label}::${b.slot_label}`] = b.is_blocked ? "blocked" : "open";
-          });
-          setGrid(nextGrid);
-        }
-        if (data.config) {
-          if (data.config.pricing_tiers) setPrices(data.config.pricing_tiers);
-          if (data.config.promotions) setPromos((p) => ({ ...p, ...data.config.promotions }));
-          if (data.config.featured_games) setFeatured(data.config.featured_games);
-          if (data.config.settings) setSettingsToggles((s) => ({ ...s, ...data.config.settings }));
-        }
+        if (!cancelled) applyPortalState(data, { syncForms: true });
       })
       .catch((err) => {
         if (!cancelled) setPortalError(err.message);
@@ -120,6 +124,14 @@ export default function VenueOwnerPortal({ user, onBack, onLogout }) {
       cancelled = true;
     };
   }, []);
+
+  useAutoRefresh(
+    async () => {
+      const data = await api("/api/venues/portal/state/");
+      applyPortalState(data, { syncForms: false });
+    },
+    { enabled: !loadingState }
+  );
 
   const patchPortalState = async (payload) => {
     setPortalError("");

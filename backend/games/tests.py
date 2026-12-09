@@ -2,6 +2,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from subscriptions.models import Subscription
 from users.models import User
 
 from .models import Game, make_postgis_point_params
@@ -441,3 +442,52 @@ class GameCancellationNotificationTests(TestCase):
         self.assertIn(within_12h.title, titles)
         self.assertIn(within_47h.title, titles)
         self.assertNotIn(beyond_48h.title, titles)
+
+
+class RecurringGameScheduleTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email='recurring-player@example.com',
+            username='recurring_player',
+            password='test-password',
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.start = timezone.now() + timezone.timedelta(days=1)
+        self.payload = {
+            'title': 'Weekly badminton',
+            'sport': 'badminton',
+            'venue_name': 'Community Court',
+            'address': 'New Delhi',
+            'date_time': self.start.isoformat(),
+            'max_players': 4,
+            'skill_level': 'any',
+            'repeat_days': [self.start.weekday()],
+            'repeat_until': (self.start.date() + timezone.timedelta(days=7)).isoformat(),
+            'time_zone': 'UTC',
+        }
+
+    def test_free_members_cannot_create_recurring_games(self):
+        response = self.client.post('/api/games/recurring/', self.payload, format='json')
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Game.objects.filter(host=self.user).count(), 0)
+
+    def test_plus_members_create_a_game_for_each_selected_weekday(self):
+        now = timezone.now()
+        Subscription.objects.create(
+            user=self.user,
+            plan='monthly',
+            status='active',
+            amount_inr=99,
+            start_date=now,
+            end_date=now + timezone.timedelta(days=30),
+        )
+
+        response = self.client.post('/api/games/recurring/', self.payload, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(len(response.data), 2)
+        self.assertEqual(Game.objects.filter(host=self.user).count(), 2)
+        self.assertEqual(
+            [game['title'] for game in response.data],
+            ['Weekly badminton', 'Weekly badminton'],
+        )

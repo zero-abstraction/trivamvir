@@ -10,6 +10,7 @@ import {
   profileNeedsOnboarding,
 } from "../../api";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
+import { useAutoRefresh } from "../../utils/useAutoRefresh";
 import { reverseGeocodeCity } from "../../services/geocoding";
 
 const LocationPicker = lazy(() => import("../../components/LocationPicker"));
@@ -108,6 +109,16 @@ const getDefaultGameDateTime = () => {
   return { date: `${year}-${month}-${day}`, time: "18:00" };
 };
 
+const getDateAfterDays = (date, days) => {
+  const [year, month, day] = date.split("-").map(Number);
+  const result = new Date(year, month - 1, day + days);
+  return [
+    result.getFullYear(),
+    String(result.getMonth() + 1).padStart(2, "0"),
+    String(result.getDate()).padStart(2, "0"),
+  ].join("-");
+};
+
 const createInitialNewGame = () => {
   const { date, time } = getDefaultGameDateTime();
   return {
@@ -122,6 +133,9 @@ const createInitialNewGame = () => {
     max_players: 4,
     skill_level: "any",
     females_only: false,
+    repeat_weekly: false,
+    repeat_days: [],
+    repeat_until: getDateAfterDays(date, 28),
   };
 };
 
@@ -136,6 +150,7 @@ function Dashboard({ initialTab = "discover" }) {
   const [userCoords, setUserCoords] = useState({ lat: 28.6139, lng: 77.209 });
   const [venues, setVenues] = useState([]);
   const [sports, setSports] = useState([]);
+  const [currentSubscription, setCurrentSubscription] = useState(null);
   const [participations, setParticipations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dataError, setDataError] = useState("");
@@ -147,7 +162,16 @@ function Dashboard({ initialTab = "discover" }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [selectedGameId, setSelectedGameId] = useState(null);
   const [chatGameId, setChatGameId] = useState("");
+  const [chatResetTick, setChatResetTick] = useState(0);
   const [selectedSport, setSelectedSport] = useState("All");
+  const [premiumFilters, setPremiumFilters] = useState({
+    skillLevel: "any",
+    timeSlots: [],
+    distanceRange: "any",
+    sports: [],
+    groupType: "all",
+    groupSize: "any",
+  });
   const [genderFilter, setGenderFilter] = useState("all");
   const [viewMode, setViewMode] = useState("list");
   const [searchQuery, setSearchQuery] = useState("");
@@ -162,6 +186,7 @@ function Dashboard({ initialTab = "discover" }) {
   const [showScreensMenu, setShowScreensMenu] = useState(false);
   const [theme, setTheme] = useState(getSavedTheme);
   const [newGame, setNewGame] = useState(createInitialNewGame);
+  const isPlus = Boolean(currentSubscription?.is_active);
 
   const toggleTheme = () => {
     setTheme((current) => applyTheme(current === "light" ? "dark" : "light"));
@@ -182,8 +207,9 @@ function Dashboard({ initialTab = "discover" }) {
       api("/api/venues/"),
       api("/api/participation/my/"),
       api("/api/sports/").catch(() => []),
+      api("/api/subscriptions/current/"),
     ])
-      .then(([account, profileData, gamesData, hostedData, venuesData, participationsData, sportsData]) => {
+      .then(([account, profileData, gamesData, hostedData, venuesData, participationsData, sportsData, subscriptionData]) => {
         if (cancelled) return;
         if (profileNeedsOnboarding(profileData)) {
           navigate("/onboarding", { replace: true });
@@ -196,6 +222,7 @@ function Dashboard({ initialTab = "discover" }) {
         setVenues(listFrom(venuesData));
         setParticipations(listFrom(participationsData));
         setSports(listFrom(sportsData));
+        setCurrentSubscription(listFrom(subscriptionData)[0] || null);
         if (profileData?.city) setCity(profileData.city);
         if (initialTab === "admin" && !account.is_staff) {
           navigate("/dashboard", { replace: true });
@@ -325,6 +352,38 @@ function Dashboard({ initialTab = "discover" }) {
     setVenues(listFrom(venuesData));
   };
 
+  useAutoRefresh(
+    async () => {
+      await refreshLists();
+      if (activeTab === "profile" || showProfileModal) {
+        const profileData = await api("/api/profiles/me/");
+        setProfile(profileData);
+      }
+    },
+    { enabled: Boolean(getToken()) && !loading }
+  );
+
+  useEffect(() => {
+    if (!currentSubscription?.end_date) return undefined;
+    const expiresAt = new Date(currentSubscription.end_date).getTime();
+    if (Number.isNaN(expiresAt)) return undefined;
+
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const subscriptionData = await api("/api/subscriptions/current/");
+        const activeSubscription = listFrom(subscriptionData)[0] || null;
+        setCurrentSubscription(activeSubscription);
+        if (!activeSubscription) {
+          setDataSuccess("Your Plus plan has expired. You are now on the Free plan.");
+        }
+      } catch (error) {
+        setDataError(error.message || "Could not refresh your plan status.");
+      }
+    }, Math.max(0, expiresAt - Date.now()) + 1000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [currentSubscription?.end_date]);
+
   const handleJoinGame = async (gameId) => {
     setDataError("");
     setDataSuccess("");
@@ -379,6 +438,10 @@ function Dashboard({ initialTab = "discover" }) {
 
   const selectBottomTab = (tab) => {
     setSelectedGameId(null);
+    if (tab === "chat") {
+      setChatGameId("");
+      setChatResetTick((t) => t + 1);
+    }
     setActiveTab(tab);
   };
 
@@ -432,25 +495,60 @@ function Dashboard({ initialTab = "discover" }) {
       return;
     }
 
+    if (newGame.repeat_weekly) {
+      if (!currentSubscription?.is_active) {
+        setCreateError("Recurring game schedules are a Plus feature.");
+        return;
+      }
+      if (newGame.repeat_days.length === 0) {
+        setCreateError("Choose at least one weekday for your recurring schedule.");
+        return;
+      }
+      if (newGame.repeat_until < newGame.date) {
+        setCreateError("The schedule end date must be on or after the first game.");
+        return;
+      }
+      const scheduleDays = (
+        Date.parse(`${newGame.repeat_until}T00:00:00Z`)
+        - Date.parse(`${newGame.date}T00:00:00Z`)
+      ) / (24 * 60 * 60 * 1000);
+      if (scheduleDays > 365) {
+        setCreateError("Recurring schedules can cover up to one year.");
+        return;
+      }
+    }
+
     try {
-      const created = await api("/api/games/", {
-        method: "POST",
-        body: {
-          title: newGame.title.trim(),
-          sport: newGame.sport,
-          venue_name: newGame.venue_name.trim(),
-          address: newGame.address.trim(),
-          address_text: newGame.address.trim(),
-          latitude: newGame.latitude,
-          longitude: newGame.longitude,
-          date_time: localDateTime.toISOString(),
-          max_players: Number(newGame.max_players),
-          skill_level: newGame.skill_level,
-          females_only: Boolean(newGame.females_only),
-        },
-      });
-      setGames((current) => [created, ...current]);
-      setMyHostedGames((current) => [created, ...current]);
+      const gamePayload = {
+        title: newGame.title.trim(),
+        sport: newGame.sport,
+        venue_name: newGame.venue_name.trim(),
+        address: newGame.address.trim(),
+        address_text: newGame.address.trim(),
+        latitude: newGame.latitude,
+        longitude: newGame.longitude,
+        date_time: localDateTime.toISOString(),
+        max_players: Number(newGame.max_players),
+        skill_level: newGame.skill_level,
+        females_only: Boolean(newGame.females_only),
+      };
+      const response = newGame.repeat_weekly
+        ? await api("/api/games/recurring/", {
+          method: "POST",
+          body: {
+            ...gamePayload,
+            repeat_days: newGame.repeat_days,
+            repeat_until: newGame.repeat_until,
+            time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+          },
+        })
+        : await api("/api/games/", { method: "POST", body: gamePayload });
+      const createdGames = Array.isArray(response) ? response : [response];
+      setGames((current) => [...createdGames, ...current]);
+      setMyHostedGames((current) => [...createdGames, ...current]);
+      setDataSuccess(newGame.repeat_weekly
+        ? `Scheduled ${createdGames.length} recurring games.`
+        : "Your game is live.");
       setShowCreateModal(false);
       setActiveTab("discover");
       setNewGame(createInitialNewGame());
@@ -470,7 +568,45 @@ function Dashboard({ initialTab = "discover" }) {
       game.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       game.venue_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       game.sport.toLowerCase().includes(searchQuery.toLowerCase());
-    return isOpen && matchesSport && matchesSearch;
+    if (!isPlus) return isOpen && matchesSport && matchesSearch;
+
+    const matchesSkill = premiumFilters.skillLevel === "any"
+      || game.skill_level === premiumFilters.skillLevel
+      || game.skill_level === "any";
+    const gameHour = new Date(game.date_time).getHours();
+    const gameTimeSlot = gameHour < 12 ? "morning" : gameHour < 17 ? "afternoon" : "evening";
+    const matchesTime = premiumFilters.timeSlots.length === 0
+      || premiumFilters.timeSlots.includes(gameTimeSlot);
+    const distance = game.distance_km != null
+      ? Number(game.distance_km)
+      : game.latitude != null && game.longitude != null
+        ? (() => {
+          const toRadians = (degrees) => (degrees * Math.PI) / 180;
+          const dLat = toRadians(Number(game.latitude) - userCoords.lat);
+          const dLng = toRadians(Number(game.longitude) - userCoords.lng);
+          const a = Math.sin(dLat / 2) ** 2
+            + Math.cos(toRadians(userCoords.lat))
+            * Math.cos(toRadians(Number(game.latitude)))
+            * Math.sin(dLng / 2) ** 2;
+          return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        })()
+        : null;
+    const [minimumDistance, maximumDistance] = premiumFilters.distanceRange === "any"
+      ? [0, Infinity]
+      : premiumFilters.distanceRange.split("-").map(Number);
+    const matchesDistance = premiumFilters.distanceRange === "any"
+      || (distance != null && distance >= minimumDistance && distance <= maximumDistance);
+    const matchesPreferredSports = premiumFilters.sports.length === 0
+      || premiumFilters.sports.includes(game.sport);
+    const matchesGroup = premiumFilters.groupType === "all"
+      || (premiumFilters.groupType === "women" && game.females_only)
+      || (premiumFilters.groupType === "mixed" && !game.females_only);
+    const matchesGroupSize = premiumFilters.groupSize === "any"
+      || (premiumFilters.groupSize === "small" && game.max_players <= 4)
+      || (premiumFilters.groupSize === "large" && game.max_players >= 5);
+    return isOpen && matchesSport && matchesSearch && matchesSkill
+      && matchesTime && matchesDistance && matchesPreferredSports
+      && matchesGroup && matchesGroupSize;
   });
   const nowMs = Date.now();
   const startingSoonCutoffMs = nowMs + 48 * 60 * 60 * 1000;
@@ -529,6 +665,8 @@ function Dashboard({ initialTab = "discover" }) {
         return;
       case "Chat":
         setSelectedGameId(null);
+        setChatGameId("");
+        setChatResetTick((t) => t + 1);
         setActiveTab("chat");
         return;
       case "Profile":
@@ -808,6 +946,134 @@ function Dashboard({ initialTab = "discover" }) {
               </div>
             </div>
 
+            {isPlus ? (
+              <section className="premium-filter-panel">
+                <div className="premium-filter-heading">
+                  <div>
+                    <span className="premium-plan-label">PLUS DISCOVERY</span>
+                    <h3>Fine-tune your search</h3>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setPremiumFilters({
+                      skillLevel: "any",
+                      timeSlots: [],
+                      distanceRange: "any",
+                      sports: [],
+                      groupType: "all",
+                      groupSize: "any",
+                    })}
+                  >
+                    Clear filters
+                  </button>
+                </div>
+                <div className="premium-filter-grid">
+                  <label className="premium-filter-field">
+                    Skill level
+                    <select
+                      className="auth-input"
+                      value={premiumFilters.skillLevel}
+                      onChange={(event) => setPremiumFilters({ ...premiumFilters, skillLevel: event.target.value })}
+                    >
+                      {["any", "beginner", "intermediate", "advanced"].map((level) => (
+                        <option key={level} value={level}>{formatLabel(level)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="premium-filter-field">
+                    Distance range
+                    <select
+                      className="auth-input"
+                      value={premiumFilters.distanceRange}
+                      onChange={(event) => setPremiumFilters({ ...premiumFilters, distanceRange: event.target.value })}
+                    >
+                      <option value="any">Any distance</option>
+                      <option value="0-5">0–5 km</option>
+                      <option value="5-10">5–10 km</option>
+                      <option value="10-25">10–25 km</option>
+                      <option value="25-50">25–50 km</option>
+                    </select>
+                  </label>
+                  <label className="premium-filter-field">
+                    Group type
+                    <select
+                      className="auth-input"
+                      value={premiumFilters.groupType}
+                      onChange={(event) => setPremiumFilters({ ...premiumFilters, groupType: event.target.value })}
+                    >
+                      <option value="all">Any group</option>
+                      <option value="mixed">Mixed groups</option>
+                      <option value="women">Women-only groups</option>
+                    </select>
+                  </label>
+                  <label className="premium-filter-field">
+                    Group size
+                    <select
+                      className="auth-input"
+                      value={premiumFilters.groupSize}
+                      onChange={(event) => setPremiumFilters({ ...premiumFilters, groupSize: event.target.value })}
+                    >
+                      <option value="any">Any size</option>
+                      <option value="small">Small (up to 4 players)</option>
+                      <option value="large">Large (5+ players)</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="premium-filter-options">
+                  <span className="panel-label">Preferred time slots</span>
+                  {["morning", "afternoon", "evening"].map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      className={`filter-chip ${premiumFilters.timeSlots.includes(slot) ? "active" : ""}`}
+                      aria-pressed={premiumFilters.timeSlots.includes(slot)}
+                      onClick={() => setPremiumFilters({
+                        ...premiumFilters,
+                        timeSlots: premiumFilters.timeSlots.includes(slot)
+                          ? premiumFilters.timeSlots.filter((selected) => selected !== slot)
+                          : [...premiumFilters.timeSlots, slot],
+                      })}
+                    >
+                      {formatLabel(slot)}
+                    </button>
+                  ))}
+                </div>
+                <div className="premium-filter-options">
+                  <span className="panel-label">Preferred sports</span>
+                  {sports.map((sport) => {
+                    const value = sport.name.toLowerCase().replace(/ /g, "_");
+                    return (
+                      <button
+                        key={sport.id}
+                        type="button"
+                        className={`filter-chip ${premiumFilters.sports.includes(value) ? "active" : ""}`}
+                        aria-pressed={premiumFilters.sports.includes(value)}
+                        onClick={() => setPremiumFilters({
+                          ...premiumFilters,
+                          sports: premiumFilters.sports.includes(value)
+                            ? premiumFilters.sports.filter((selected) => selected !== value)
+                            : [...premiumFilters.sports, value],
+                        })}
+                      >
+                        {sport.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : (
+              <button
+                type="button"
+                className="premium-filter-upsell"
+                onClick={() => setActiveTab("premium")}
+              >
+                <span>✨</span>
+                <span><strong>Want smarter game discovery?</strong><small>Unlock skill, time, distance, sport and group filters with Plus.</small></span>
+                <span aria-hidden="true">→</span>
+              </button>
+            )}
+
             <div className={`discover-dimmable ${isSearchActive && !searchQuery.trim() ? "dimmed" : ""}`}>
               <div className="games-head">
               <div className="section-title">All games</div>
@@ -955,11 +1221,13 @@ function Dashboard({ initialTab = "discover" }) {
             )}
             currentUserId={user?.id}
             initialGameId={chatGameId}
+            resetSignal={chatResetTick}
+            onClearInitialGame={() => setChatGameId("")}
           />
         )}
         {!selectedGame && activeTab === "venues" && !loading && <VenuesPanel venues={venues} />}
         {!selectedGame && activeTab === "profile" && !loading && (
-          <section className="dashboard-panel">
+          <section className={`dashboard-panel player-profile-theme ${isPlus ? profile?.profile_theme || "default" : "default"}`}>
             <div className="profile-hero">
               <div className="profile-banner-box">
                 {profile?.profile_banner && (
@@ -995,9 +1263,23 @@ function Dashboard({ initialTab = "discover" }) {
                 {user?.is_verified ? "Verified" : "Unverified"}
               </span>
             </div>
+            {isPlus && profile?.custom_badges?.length > 0 && (
+              <div className="custom-profile-badges" aria-label="Community badges">
+                <span className="panel-label">Community badges</span>
+                {profile.custom_badges.map((badge) => (
+                  <span key={badge} className="custom-profile-badge">{badge}</span>
+                ))}
+              </div>
+            )}
             {profile?.bio && (
               <p className="profile-bio-box">{profile.bio}</p>
             )}
+            {isPlus && profile?.custom_sections?.map((section, index) => (
+              <article className="custom-profile-section" key={`${section.title}-${index}`}>
+                <h3>{section.title}</h3>
+                <p>{section.content}</p>
+              </article>
+            ))}
 
             <div className="modal-info">
               <div className="info-row">
@@ -1051,6 +1333,16 @@ function Dashboard({ initialTab = "discover" }) {
                 <span>Preferred Sports</span>
                 <strong>{preferredSportsNames.length > 0 ? preferredSportsNames.join(", ") : "Not set"}</strong>
               </div>
+              {isPlus && profile?.featured_sports?.length > 0 && (
+                <div className="info-row">
+                  <span>Featured interests</span>
+                  <strong>
+                    {profile.featured_sports.map((sportId) => (
+                      sports.find((sport) => String(sport.id) === String(sportId))?.name || sportId
+                    )).join(", ")}
+                  </strong>
+                </div>
+              )}
               <div className="info-row">
                 <span>Profile Visibility</span>
                 <strong>{profile?.is_profile_public === false ? "Private" : "Public"}</strong>
@@ -1137,7 +1429,13 @@ function Dashboard({ initialTab = "discover" }) {
           <VerificationPanel onBack={() => setActiveTab("profile")} />
         )}
         {!selectedGame && activeTab === "premium" && !loading && (
-          <PremiumPanel onBack={() => setActiveTab("profile")} />
+          <PremiumPanel
+            onBack={() => setActiveTab("profile")}
+            profile={profile}
+            sports={sports}
+            onProfileUpdated={setProfile}
+            onSubscriptionChanged={setCurrentSubscription}
+          />
         )}
         {!selectedGame && activeTab === "admin" && !loading && (
           <section className="dashboard-panel">
@@ -1469,6 +1767,70 @@ function Dashboard({ initialTab = "discover" }) {
                   <FieldError message={createFieldErrors.time} />
                 </div>
               </div>
+
+              <div className="recurrence-option">
+                <label className="premium-choice">
+                  <input
+                    type="checkbox"
+                    checked={newGame.repeat_weekly}
+                    disabled={!isPlus}
+                    onChange={(event) => setNewGame({
+                      ...newGame,
+                      repeat_weekly: event.target.checked,
+                      repeat_until: newGame.repeat_until < newGame.date
+                        ? getDateAfterDays(newGame.date, 28)
+                        : newGame.repeat_until,
+                    })}
+                  />
+                  Repeat weekly
+                </label>
+                {!isPlus && (
+                  <button
+                    type="button"
+                    className="premium-inline-link"
+                    onClick={() => {
+                      setShowCreateModal(false);
+                      setActiveTab("premium");
+                    }}
+                  >
+                    Unlock recurring games with Plus
+                  </button>
+                )}
+              </div>
+              {newGame.repeat_weekly && isPlus && (
+                <div className="recurrence-fields">
+                  <span className="panel-label">Repeat on</span>
+                  <div className="recurrence-days">
+                    {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, weekday) => (
+                      <button
+                        key={label}
+                        type="button"
+                        className={`filter-chip ${newGame.repeat_days.includes(weekday) ? "active" : ""}`}
+                        aria-pressed={newGame.repeat_days.includes(weekday)}
+                        onClick={() => setNewGame({
+                          ...newGame,
+                          repeat_days: newGame.repeat_days.includes(weekday)
+                            ? newGame.repeat_days.filter((day) => day !== weekday)
+                            : [...newGame.repeat_days, weekday],
+                        })}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="panel-label" htmlFor="recurrence-until">Schedule through</label>
+                  <input
+                    id="recurrence-until"
+                    type="date"
+                    className="auth-input datetime-input"
+                    min={newGame.date}
+                    max={getDateAfterDays(newGame.date, 365)}
+                    value={newGame.repeat_until}
+                    onChange={(event) => setNewGame({ ...newGame, repeat_until: event.target.value })}
+                  />
+                  <p className="panel-hint">Creates one game for each selected weekday, up to one year ahead.</p>
+                </div>
+              )}
 
               <label>Maximum players</label>
               <input

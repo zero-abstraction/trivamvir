@@ -15,6 +15,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
             'user',
             'plan',
             'status',
+            'amount_inr',
             'start_date',
             'end_date',
             'is_active',

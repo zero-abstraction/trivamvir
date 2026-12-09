@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { API_BASE, api } from "../../api";
 import { RatePlayersModal, RateVenueModal } from "../../components/MatchRatingModals";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
+import { useAutoRefresh } from "../../utils/useAutoRefresh";
 
 const LocationPicker = lazy(() => import("../../components/LocationPicker"));
 
@@ -45,6 +46,12 @@ export function NotificationsPanel({ currentUserId, onBack, onOpenGame }) {
   const [ratingVenueTarget, setRatingVenueTarget] = useState(null);
   const [error, setError] = useState("");
 
+  const loadNotifications = async () => {
+    const data = await api("/api/notifications/");
+    setNotifications(listFrom(data));
+    setError("");
+  };
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -65,6 +72,8 @@ export function NotificationsPanel({ currentUserId, onBack, onOpenGame }) {
       cancelled = true;
     };
   }, []);
+
+  useAutoRefresh(loadNotifications, { enabled: !loading });
 
   const markNotificationOnlyRead = async (item) => {
     if (item.is_read) return;
@@ -241,6 +250,25 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
   const [error, setError] = useState("");
   const [loadingTickets, setLoadingTickets] = useState(true);
 
+  const refreshAccountData = async () => {
+    const [verificationRes, subscriptionRes, blockedRes, reportRes, ticketRes] = await Promise.allSettled([
+      api("/api/verification/me/"),
+      api("/api/subscriptions/current/"),
+      api("/api/safety/blocked/"),
+      api("/api/safety/reports/"),
+      api("/api/support/"),
+    ]);
+    if (verificationRes.status === "fulfilled") setVerification(verificationRes.value);
+    if (subscriptionRes.status === "fulfilled") {
+      setSubscription(listFrom(subscriptionRes.value)[0] || null);
+    }
+    if (blockedRes.status === "fulfilled") setBlocked(listFrom(blockedRes.value));
+    if (reportRes.status === "fulfilled") setReports(listFrom(reportRes.value));
+    if (ticketRes.status === "fulfilled") {
+      setTickets(listFrom(ticketRes.value));
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     setLoadingTickets(true);
@@ -272,6 +300,8 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
       cancelled = true;
     };
   }, []);
+
+  useAutoRefresh(refreshAccountData, { enabled: !loadingTickets });
 
   const [supportErrors, setSupportErrors] = useState({});
   const [supportAck, setSupportAck] = useState("");
@@ -699,6 +729,8 @@ export function VenueOwnerPanel({ onBack }) {
   useEffect(() => {
     refresh().catch((requestError) => setError(requestError.message));
   }, []);
+
+  useAutoRefresh(refresh);
 
   const createVenue = async (event) => {
     event.preventDefault();

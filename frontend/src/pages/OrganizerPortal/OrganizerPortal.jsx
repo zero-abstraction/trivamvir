@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api";
 import logoImg from "../../assets/Logo.png";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
+import { useAutoRefresh } from "../../utils/useAutoRefresh";
 import "../VenuePortal/VenueOwnerPortal.css";
 
 const NAV_ITEMS = [
@@ -60,31 +61,34 @@ export default function OrganizerPortal({ user, onBack, onLogout }) {
     "Send reminders 2 hours before": true,
   });
 
+  const applyPortalState = (data, { syncForms = false } = {}) => {
+    setRegistered(data.registered !== false);
+    if (syncForms && data.organizer) {
+      setClubName(data.organizer.organization_name || "");
+      setClubBio(data.organizer.description || "");
+    }
+    const loadedGames = Array.isArray(data.hosted_games) ? data.hosted_games : [];
+    setDbGames(loadedGames);
+    if (loadedGames.length > 0) {
+      setSelectedGameId((prev) => prev || String(loadedGames[0].id));
+    }
+    if (Array.isArray(data.past_games)) setDbPastGames(data.past_games);
+    if (data.participants_by_game) setDbParticipantsByGame(data.participants_by_game);
+    if (Array.isArray(data.notifications)) setDbNotifications(data.notifications);
+    if (data.portal_state) {
+      if (data.portal_state.paid_players) setPaid(data.portal_state.paid_players);
+      if (data.portal_state.attendance) setHere(data.portal_state.attendance);
+      if (syncForms && data.portal_state.settings) {
+        setSettingsToggles((s) => ({ ...s, ...data.portal_state.settings }));
+      }
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     api("/api/organizers/portal/state/")
       .then((data) => {
-        if (cancelled) return;
-        setRegistered(data.registered !== false);
-        if (data.organizer) {
-          setClubName(data.organizer.organization_name || "");
-          setClubBio(data.organizer.description || "");
-        }
-        const loadedGames = Array.isArray(data.hosted_games) ? data.hosted_games : [];
-        setDbGames(loadedGames);
-        if (loadedGames.length > 0) {
-          setSelectedGameId((prev) => prev || String(loadedGames[0].id));
-        }
-        if (Array.isArray(data.past_games)) setDbPastGames(data.past_games);
-        if (data.participants_by_game) setDbParticipantsByGame(data.participants_by_game);
-        if (Array.isArray(data.notifications)) setDbNotifications(data.notifications);
-        if (data.portal_state) {
-          if (data.portal_state.paid_players) setPaid(data.portal_state.paid_players);
-          if (data.portal_state.attendance) setHere(data.portal_state.attendance);
-          if (data.portal_state.settings) {
-            setSettingsToggles((s) => ({ ...s, ...data.portal_state.settings }));
-          }
-        }
+        if (!cancelled) applyPortalState(data, { syncForms: true });
       })
       .catch((err) => {
         if (!cancelled) setPortalError(err.message);
@@ -96,6 +100,14 @@ export default function OrganizerPortal({ user, onBack, onLogout }) {
       cancelled = true;
     };
   }, []);
+
+  useAutoRefresh(
+    async () => {
+      const data = await api("/api/organizers/portal/state/");
+      applyPortalState(data, { syncForms: false });
+    },
+    { enabled: !loadingState }
+  );
 
   const patchPortalState = async (payload) => {
     setPortalError("");

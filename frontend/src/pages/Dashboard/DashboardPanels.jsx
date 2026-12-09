@@ -3,6 +3,7 @@ import { api, getChatWebSocketUrl } from "../../api";
 import { RatePlayersModal, RateVenueModal } from "../../components/MatchRatingModals";
 import PlayerProfileModal from "../../components/PlayerProfileModal";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
+import { useAutoRefresh } from "../../utils/useAutoRefresh";
 
 const LocationMap = lazy(() => import("../../components/LocationMap"));
 
@@ -229,6 +230,24 @@ export function GameDetailsPanel({
     });
   }, [game.id, game.title, game.venue_name, game.address, game.description]);
 
+  const loadPlayers = async (showSpinner = false) => {
+    if (showSpinner) {
+      setLoadingPlayers(true);
+      setError("");
+    }
+    const data = await api(`/api/games/${game.id}/players/`);
+    const list = Array.isArray(data) ? data : data?.players || data?.results || [];
+    setPlayers(list);
+    setPendingRequests(Array.isArray(data?.pending_requests) ? data.pending_requests : []);
+    setIsCurrentUserAdmin(
+      Boolean(
+        data?.is_current_user_admin ||
+        game.host === currentUserId ||
+        list.some((p) => p.id === currentUserId && p.is_admin)
+      )
+    );
+  };
+
   useEffect(() => {
     let cancelled = false;
     setLoadingPlayers(true);
@@ -257,6 +276,8 @@ export function GameDetailsPanel({
       cancelled = true;
     };
   }, [game.id, game.host, currentUserId, game.is_joined, game.join_status, game.confirmed_players, ratingsRefreshKey]);
+
+  useAutoRefresh(() => loadPlayers(false), { enabled: Boolean(game?.id) });
 
   useEffect(() => {
     if (openMenuPlayerId === null) return;
@@ -1107,9 +1128,76 @@ function mergeUniqueMessages(existing, incomingList) {
   return merged;
 }
 
-export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
-  const [gameId, setGameId] = useState("");
+function getSportEmoji(sport) {
+  const key = String(sport || "").toLowerCase();
+  if (key.includes("foot") || key.includes("soccer")) return "⚽";
+  if (key.includes("basket")) return "🏀";
+  if (key.includes("tennis") && !key.includes("table")) return "🎾";
+  if (key.includes("table") || key.includes("ping")) return "🏓";
+  if (key.includes("badminton")) return "🏸";
+  if (key.includes("cricket")) return "🏏";
+  if (key.includes("volley")) return "🏐";
+  if (key.includes("run") || key.includes("track")) return "🏃";
+  if (key.includes("swim")) return "🏊";
+  if (key.includes("cycl") || key.includes("bike")) return "🚴";
+  if (key.includes("box") || key.includes("mma")) return "🥊";
+  if (key.includes("golf")) return "⛳";
+  return "🏆";
+}
+
+function formatChatTime(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatChatDayLabel(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = Math.round((today - target) / 86400000);
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  return date.toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
+}
+
+const SENDER_NAME_COLORS = [
+  "#FF8A47",
+  "#38BDF8",
+  "#34D399",
+  "#F472B6",
+  "#A78BFA",
+  "#FBBF24",
+];
+
+function getSenderColor(senderId) {
+  const numeric = Number(senderId) || 0;
+  return SENDER_NAME_COLORS[Math.abs(numeric) % SENDER_NAME_COLORS.length];
+}
+
+export function ChatPanel({
+  games,
+  currentUserId,
+  initialGameId = "",
+  resetSignal = 0,
+  onClearInitialGame,
+}) {
+  const [gameId, setGameId] = useState(() =>
+    initialGameId && games.some((game) => String(game.id) === String(initialGameId))
+      ? String(initialGameId)
+      : ""
+  );
+  const [searchQuery, setSearchQuery] = useState("");
   const [messages, setMessages] = useState([]);
+  const [lastMessageByGame, setLastMessageByGame] = useState({});
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -1118,6 +1206,13 @@ export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
   const wsRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const reconnectAttemptRef = useRef(0);
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      setGameId("");
+    }
+  }, [resetSignal]);
 
   useEffect(() => {
     if (initialGameId && games.some((game) => String(game.id) === String(initialGameId))) {
@@ -1126,18 +1221,10 @@ export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
   }, [initialGameId, games]);
 
   useEffect(() => {
-    if (!games.length) {
+    if (gameId && !games.some((game) => String(game.id) === gameId)) {
       setGameId("");
-      return;
     }
-    if (!games.some((game) => String(game.id) === gameId)) {
-      const preferred =
-        initialGameId && games.some((game) => String(game.id) === String(initialGameId))
-          ? String(initialGameId)
-          : String(games[0].id);
-      setGameId(preferred);
-    }
-  }, [games, gameId, initialGameId]);
+  }, [games, gameId]);
 
   const selectedGame = games.find((game) => String(game.id) === gameId) || null;
   const isReadOnly = Boolean(
@@ -1172,7 +1259,14 @@ export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
         const data = await api(`/api/chat/?game=${gameId}&page=1&page_size=50`);
         if (!cancelled) {
           const history = Array.isArray(data) ? data : data.results || [];
-          setMessages((current) => mergeUniqueMessages(history, current));
+          setMessages((current) => {
+            const merged = mergeUniqueMessages(history, current);
+            if (merged.length > 0) {
+              const latest = merged[merged.length - 1];
+              setLastMessageByGame((prev) => ({ ...prev, [String(gameId)]: latest }));
+            }
+            return merged;
+          });
         }
       } catch (requestError) {
         if (!cancelled) setError(requestError.message);
@@ -1214,6 +1308,10 @@ export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
           if (payload.type === "chat_message" && payload.message) {
             if (String(payload.message.game) === String(gameId)) {
               setMessages((current) => mergeUniqueMessages(current, [payload.message]));
+              setLastMessageByGame((prev) => ({
+                ...prev,
+                [String(gameId)]: payload.message,
+              }));
             }
           } else if (payload.type === "error") {
             setError(payload.detail || "Unable to deliver message.");
@@ -1263,6 +1361,21 @@ export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
     };
   }, [gameId, isReadOnly]);
 
+  useEffect(() => {
+    if (gameId && messages.length > 0) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [gameId, messages.length]);
+
+  const handleBackToGroups = () => {
+    setGameId("");
+    setError("");
+    setMessage("");
+    if (onClearInitialGame) {
+      onClearInitialGame();
+    }
+  };
+
   const sendMessage = async (event) => {
     event.preventDefault();
     const trimmed = message.trim();
@@ -1282,6 +1395,7 @@ export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
         body: { game: Number(gameId), message: trimmed },
       });
       setMessages((current) => mergeUniqueMessages(current, [created]));
+      setLastMessageByGame((prev) => ({ ...prev, [String(gameId)]: created }));
       setMessage("");
     } catch (requestError) {
       setError(requestError.message);
@@ -1290,66 +1404,229 @@ export function ChatPanel({ games, currentUserId, initialGameId = "" }) {
     }
   };
 
-  return (
-    <section className="dashboard-panel">
-      <h2 className="section-title">Game Chat</h2>
-      {games.length === 0 ? (
-        <p className="panel-empty">Join or host a game to use its chat.</p>
-      ) : (
-        <>
-          <label className="panel-label" htmlFor="chat-game">Game</label>
-          <select
-            id="chat-game"
-            className="auth-input"
-            value={gameId}
-            onChange={(event) => setGameId(event.target.value)}
-          >
-            {games.map((game) => (
-              <option key={game.id} value={game.id}>{game.title}</option>
-            ))}
-          </select>
-          <p className="panel-hint">
-            {isReadOnly
-              ? `Chat closed (${selectedGame.status}) · History is read-only`
-              : `Status: ${wsStatus}`}
-          </p>
-          <div className="chat-messages" aria-live="polite">
-            {loadingMessages ? (
-              <p className="panel-empty">Loading chat history...</p>
-            ) : messages.length === 0 ? (
-              <p className="panel-empty">No messages yet. Start the conversation.</p>
-            ) : messages.map((item) => (
-              <article
-                className={`chat-message ${item.sender === currentUserId ? "mine" : ""}`}
-                key={item.id}
-              >
-                <strong>
-                  {item.sender === currentUserId
-                    ? "You"
-                    : item.sender_username || `Player ${item.sender}`}
-                </strong>
-                <p>{item.message}</p>
-                <time>{formatDate(item.created_at)}</time>
-              </article>
-            ))}
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredGames = normalizedQuery
+    ? games.filter((game) =>
+        [game.title, game.sport, game.venue_name]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(normalizedQuery))
+      )
+    : games;
+
+  if (!gameId) {
+    return (
+      <section className="dashboard-panel wa-panel">
+        <div className="wa-list-header">
+          <div>
+            <h2 className="section-title">Chats</h2>
+            <p className="wa-list-subtitle">
+              {games.length === 0
+                ? "No match groups yet"
+                : `${games.length} match ${games.length === 1 ? "group" : "groups"}`}
+            </p>
           </div>
-          {!isReadOnly && (
-            <form className="panel-form" onSubmit={sendMessage}>
+        </div>
+
+        {games.length === 0 ? (
+          <div className="wa-empty-state">
+            <span className="wa-empty-icon" aria-hidden="true">💬</span>
+            <p className="panel-empty">Join or host a match to unlock its group chat.</p>
+          </div>
+        ) : (
+          <>
+            <div className="wa-search-box">
+              <span className="wa-search-icon" aria-hidden="true">🔍</span>
               <input
-                className="auth-input"
-                maxLength={2000}
-                placeholder="Write a message"
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
+                type="search"
+                className="wa-search-input"
+                placeholder="Search match groups..."
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                aria-label="Search match groups"
               />
-              <button type="submit" className="btn-primary" disabled={sending || !message.trim()}>
-                {sending ? "Sending..." : "Send"}
-              </button>
-            </form>
-          )}
-        </>
-      )}
+            </div>
+
+            {filteredGames.length === 0 ? (
+              <p className="panel-empty">No match groups match "{searchQuery}".</p>
+            ) : (
+              <div className="wa-group-list" role="list">
+                {filteredGames.map((game) => {
+                  const latestMsg = lastMessageByGame[String(game.id)];
+                  const isClosed =
+                    game.status === "completed" || game.status === "cancelled";
+                  const previewText = latestMsg
+                    ? `${
+                        latestMsg.sender === currentUserId
+                          ? "You"
+                          : latestMsg.sender_username || `Player ${latestMsg.sender}`
+                      }: ${latestMsg.message}`
+                    : `${formatLabel(game.sport, "Match")} · ${
+                        game.venue_name || formatDate(game.date_time)
+                      }`;
+                  const timeLabel = latestMsg
+                    ? formatChatTime(latestMsg.created_at)
+                    : formatChatDayLabel(game.date_time);
+
+                  return (
+                    <button
+                      type="button"
+                      className="wa-group-item"
+                      key={game.id}
+                      onClick={() => setGameId(String(game.id))}
+                    >
+                      <div className="wa-group-avatar" aria-hidden="true">
+                        <span>{getSportEmoji(game.sport)}</span>
+                        <span
+                          className={`wa-group-status-dot ${isClosed ? "closed" : "live"}`}
+                        />
+                      </div>
+                      <div className="wa-group-content">
+                        <div className="wa-group-top">
+                          <span className="wa-group-name">{game.title}</span>
+                          {timeLabel && <span className="wa-group-time">{timeLabel}</span>}
+                        </div>
+                        <div className="wa-group-bottom">
+                          <span className="wa-group-preview">{previewText}</span>
+                          {isClosed ? (
+                            <span className="wa-group-badge closed">
+                              {formatLabel(game.status)}
+                            </span>
+                          ) : game.host === currentUserId ? (
+                            <span className="wa-group-badge host">Host</span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    );
+  }
+
+  const statusLabel = isReadOnly
+    ? `Read-only · ${formatLabel(selectedGame?.status)}`
+    : wsStatus === "connected"
+      ? "Online"
+      : formatLabel(wsStatus);
+
+  return (
+    <section className="dashboard-panel wa-panel wa-chat-room">
+      <header className="wa-chat-header">
+        <button
+          type="button"
+          className="wa-back-btn"
+          onClick={handleBackToGroups}
+          aria-label="Back to match groups"
+        >
+          ←
+        </button>
+        <div className="wa-chat-avatar" aria-hidden="true">
+          {getSportEmoji(selectedGame?.sport)}
+        </div>
+        <div className="wa-chat-header-info">
+          <h2 className="wa-chat-title">{selectedGame?.title || "Match Chat"}</h2>
+          <p className="wa-chat-subtitle">
+            <span
+              className={`wa-status-indicator ${
+                isReadOnly ? "closed" : wsStatus === "connected" ? "online" : "connecting"
+              }`}
+            />
+            {statusLabel}
+            {selectedGame?.sport ? ` · ${formatLabel(selectedGame.sport)}` : ""}
+            {selectedGame?.venue_name ? ` · ${selectedGame.venue_name}` : ""}
+          </p>
+        </div>
+      </header>
+
+      <div className="wa-messages-area" aria-live="polite">
+        {loadingMessages ? (
+          <p className="panel-empty">Loading chat history...</p>
+        ) : messages.length === 0 ? (
+          <div className="wa-empty-chat">
+            <p className="wa-system-pill">
+              No messages yet. Say hello to your match squad!
+            </p>
+          </div>
+        ) : (
+          messages.map((item, index) => {
+            const isMine = item.sender === currentUserId;
+            const prev = index > 0 ? messages[index - 1] : null;
+            const dayLabel = formatChatDayLabel(item.created_at);
+            const prevDayLabel = prev ? formatChatDayLabel(prev.created_at) : "";
+            const showDateDivider = dayLabel && dayLabel !== prevDayLabel;
+            const isFirstInGroup =
+              !prev || showDateDivider || prev.sender !== item.sender;
+
+            return (
+              <div className="wa-message-row-wrap" key={item.id}>
+                {showDateDivider && (
+                  <div className="wa-date-divider">
+                    <span>{dayLabel}</span>
+                  </div>
+                )}
+                <article
+                  className={`wa-bubble ${isMine ? "mine" : "theirs"} ${
+                    isFirstInGroup ? "first" : "grouped"
+                  }`}
+                >
+                  {!isMine && isFirstInGroup && (
+                    <span
+                      className="wa-sender-name"
+                      style={{ color: getSenderColor(item.sender) }}
+                    >
+                      {item.sender_username || `Player ${item.sender}`}
+                    </span>
+                  )}
+                  <div className="wa-bubble-body">
+                    <p className="wa-bubble-text">{item.message}</p>
+                    <span className="wa-bubble-meta">
+                      <time>{formatChatTime(item.created_at)}</time>
+                      {isMine && (
+                        <span className="wa-ticks" aria-hidden="true">
+                          ✓✓
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                </article>
+              </div>
+            );
+          })
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
       {error && <p className="panel-error" role="alert">{error}</p>}
+
+      {isReadOnly ? (
+        <div className="wa-readonly-banner">
+          Chat closed ({selectedGame?.status}) · History is read-only
+        </div>
+      ) : (
+        <form className="wa-composer" onSubmit={sendMessage}>
+          <input
+            className="wa-composer-input"
+            maxLength={2000}
+            placeholder="Message"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+          />
+          <button
+            type="submit"
+            className="wa-send-btn"
+            disabled={sending || !message.trim()}
+            aria-label="Send message"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+            </svg>
+          </button>
+        </form>
+      )}
     </section>
   );
 }
@@ -1377,6 +1654,11 @@ export function VenuesPanel({ venues }) {
     }
   }, [venues, venueId]);
 
+  const loadBookings = async () => {
+    const data = await api("/api/bookings/my/");
+    setBookings(Array.isArray(data) ? data : data.results || []);
+  };
+
   useEffect(() => {
     let cancelled = false;
     api("/api/bookings/my/")
@@ -1390,6 +1672,8 @@ export function VenuesPanel({ venues }) {
       cancelled = true;
     };
   }, []);
+
+  useAutoRefresh(loadBookings);
 
   const bookableVenues = venues.filter((venue) => venue.accepts_direct_bookings);
   const selectedVenue = bookableVenues.find((venue) => String(venue.id) === venueId);

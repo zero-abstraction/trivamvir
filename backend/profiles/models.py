@@ -4,6 +4,22 @@ from django.conf import settings
 from games.models import make_postgis_point_params
 
 
+PROFILE_THEME_CHOICES = [
+    ('default', 'Classic'),
+    ('court', 'Court'),
+    ('sunset', 'Sunset'),
+    ('midnight', 'Midnight'),
+]
+
+CUSTOM_PROFILE_BADGES = [
+    'Weekend Warrior',
+    'Early Bird',
+    'Team Player',
+    'Court Regular',
+    'Sports Explorer',
+]
+
+
 class Profile(models.Model):
 
     user = models.OneToOneField(
@@ -43,6 +59,22 @@ class Profile(models.Model):
         blank=True,
         related_name='interested_players'
     )
+
+    featured_sports = models.ManyToManyField(
+        'sports.Sport',
+        blank=True,
+        related_name='featured_players'
+    )
+
+    profile_theme = models.CharField(
+        max_length=20,
+        choices=PROFILE_THEME_CHOICES,
+        default='default',
+    )
+
+    custom_sections = models.JSONField(default=list, blank=True)
+
+    custom_badges = models.JSONField(default=list, blank=True)
 
     skill_level = models.CharField(
         max_length=20,

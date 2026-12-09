@@ -10,6 +10,7 @@ class SubscriptionAdmin(admin.ModelAdmin):
         'user',
         'plan',
         'status',
+        'amount_inr',
         'start_date',
         'end_date',
     )

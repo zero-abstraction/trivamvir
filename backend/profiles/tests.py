@@ -6,6 +6,7 @@ from games.models import Game
 from participation.models import GameParticipation
 from ratings.models import PlayerRating
 from sports.models import Sport
+from subscriptions.models import Subscription
 from users.models import User
 
 from .models import Profile
@@ -159,3 +160,35 @@ class PublicProfileAndGamePlayersTests(TestCase):
             me_resp.data['ratings'][0]['comment'],
             'Always on time and great sportsmanship!',
         )
+
+    def test_profile_customization_requires_plus_and_persists_for_active_members(self):
+        client = APIClient()
+        client.force_authenticate(self.host)
+        customization = {
+            'profile_theme': 'sunset',
+            'custom_sections': [{'title': 'Game-day ritual', 'content': 'A quick warm-up and good music.'}],
+            'custom_badges': ['Weekend Warrior'],
+        }
+
+        free_response = client.patch('/api/profiles/me/', customization, format='json')
+        self.assertEqual(free_response.status_code, 400)
+
+        now = timezone.now()
+        Subscription.objects.create(
+            user=self.host,
+            plan='monthly',
+            status='active',
+            amount_inr=99,
+            start_date=now,
+            end_date=now + timezone.timedelta(days=30),
+        )
+        plus_response = client.patch('/api/profiles/me/', customization, format='json')
+        self.assertEqual(plus_response.status_code, 200, plus_response.data)
+        self.assertEqual(plus_response.data['profile_theme'], 'sunset')
+        self.assertEqual(plus_response.data['custom_badges'], ['Weekend Warrior'])
+
+        public_response = APIClient()
+        public_response.force_authenticate(self.prospective)
+        profile_response = public_response.get(f'/api/profiles/{self.host.id}/')
+        self.assertEqual(profile_response.data['custom_sections'], customization['custom_sections'])
+        self.assertEqual(profile_response.data['profile_theme'], 'sunset')

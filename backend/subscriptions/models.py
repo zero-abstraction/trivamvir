@@ -34,6 +34,8 @@ class Subscription(models.Model):
         default='pending'
     )
 
+    amount_inr = models.PositiveIntegerField(default=0)
+
     start_date = models.DateTimeField(null=True, blank=True)
 
     end_date = models.DateTimeField(null=True, blank=True)

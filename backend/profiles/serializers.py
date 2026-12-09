@@ -1,6 +1,6 @@
 
 from rest_framework import serializers
-from .models import Profile
+from .models import CUSTOM_PROFILE_BADGES, Profile
 from .services import build_player_profile_payloads
 
 
@@ -38,7 +38,11 @@ class ProfileSerializer(serializers.ModelSerializer):
             'latitude',
             'longitude',
             'preferred_sports',
+            'featured_sports',
             'skill_level',
+            'profile_theme',
+            'custom_sections',
+            'custom_badges',
             'gender',
             'is_profile_public',
             'games_played',
@@ -91,6 +95,61 @@ class ProfileSerializer(serializers.ModelSerializer):
         return self._get_rating_payload(profile)['ratings']
 
     def validate(self, data):
+        premium_fields = {
+            'featured_sports',
+            'profile_theme',
+            'custom_sections',
+            'custom_badges',
+        }
+        request = self.context.get('request')
+        if premium_fields.intersection(data) and request and request.user.is_authenticated:
+            from subscriptions.services import user_has_plus
+
+            if not user_has_plus(request.user):
+                raise serializers.ValidationError(
+                    'Plus is required to customize your profile.'
+                )
+
+        sections = data.get('custom_sections')
+        if sections is not None:
+            if not isinstance(sections, list) or len(sections) > 3:
+                raise serializers.ValidationError(
+                    {'custom_sections': 'Add up to 3 profile sections.'}
+                )
+            for section in sections:
+                if (
+                    not isinstance(section, dict)
+                    or not isinstance(section.get('title'), str)
+                    or not isinstance(section.get('content'), str)
+                    or not section['title'].strip()
+                    or not section['content'].strip()
+                    or len(section['title']) > 50
+                    or len(section['content']) > 300
+                ):
+                    raise serializers.ValidationError({
+                        'custom_sections': (
+                            'Each section needs a title (up to 50 characters) '
+                            'and content (up to 300 characters).'
+                        )
+                    })
+
+        badges = data.get('custom_badges')
+        if badges is not None and (
+            not isinstance(badges, list)
+            or len(badges) > 3
+            or any(badge not in CUSTOM_PROFILE_BADGES for badge in badges)
+            or len(set(badges)) != len(badges)
+        ):
+            raise serializers.ValidationError({
+                'custom_badges': 'Choose up to 3 unique community badges.'
+            })
+
+        featured_sports = data.get('featured_sports')
+        if featured_sports is not None and len(featured_sports) > 5:
+            raise serializers.ValidationError({
+                'featured_sports': 'Choose up to 5 featured sports.'
+            })
+
         lat_provided = 'latitude' in data
         lng_provided = 'longitude' in data
         if lat_provided or lng_provided:

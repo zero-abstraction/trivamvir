@@ -6,7 +6,9 @@ from games.models import Game
 from participation.models import GameParticipation
 from ratings.models import PlayerRating
 from safety.services import get_blocker_ids_for
+from subscriptions.models import Subscription
 from verification.models import UserVerification
+from django.utils import timezone
 
 from .models import Profile
 
@@ -36,7 +38,10 @@ def build_player_profile_payloads(
 
     profiles_by_uid = {
         profile.user_id: profile
-        for profile in Profile.objects.filter(user_id__in=user_ids).prefetch_related('preferred_sports')
+        for profile in Profile.objects.filter(user_id__in=user_ids).prefetch_related(
+            'preferred_sports',
+            'featured_sports',
+        )
     }
     verifications_by_uid = {
         v.user_id: v
@@ -44,6 +49,15 @@ def build_player_profile_payloads(
     }
 
     blocker_ids = get_blocker_ids_for(viewer)
+    now = timezone.now()
+    plus_user_ids = set(
+        Subscription.objects.filter(
+            user_id__in=user_ids,
+            status='active',
+            start_date__lte=now,
+            end_date__gt=now,
+        ).values_list('user_id', flat=True)
+    )
 
     rating_base_qs = PlayerRating.objects.filter(reviewed_player_id__in=user_ids)
     if blocker_ids:
@@ -145,6 +159,26 @@ def build_player_profile_payloads(
             'preferred_sports': (
                 [sport.name for sport in profile.preferred_sports.all()]
                 if (profile and show_details)
+                else []
+            ),
+            'featured_sports': (
+                [sport.name for sport in profile.featured_sports.all()]
+                if (profile and show_details and user.id in plus_user_ids)
+                else []
+            ),
+            'profile_theme': (
+                profile.profile_theme
+                if (profile and show_details and user.id in plus_user_ids)
+                else 'default'
+            ),
+            'custom_sections': (
+                profile.custom_sections
+                if (profile and show_details and user.id in plus_user_ids)
+                else []
+            ),
+            'custom_badges': (
+                profile.custom_badges
+                if (profile and show_details and user.id in plus_user_ids)
                 else []
             ),
             'is_verified': is_verified,

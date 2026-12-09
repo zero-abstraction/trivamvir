@@ -1,8 +1,10 @@
 
 from math import atan2, cos, radians, sin, sqrt
-from datetime import timedelta
+from datetime import date, datetime, timedelta, timezone as datetime_timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db import connection
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -19,6 +21,7 @@ from notifications.models import Notification
 from profiles.models import Profile
 from profiles.services import build_player_profile_payloads
 from safety.services import get_blocker_ids_for
+from subscriptions.services import user_has_plus
 
 from .models import Game, make_postgis_point_params
 from .serializers import GameSerializer
@@ -46,6 +49,85 @@ class GameListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         serializer.save(host=self.request.user)
+
+
+class RecurringGameScheduleView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not user_has_plus(request.user):
+            raise PermissionDenied('Plus is required to schedule recurring games.')
+
+        payload = request.data.copy()
+        repeat_days = payload.pop('repeat_days', None)
+        repeat_until = payload.pop('repeat_until', None)
+        time_zone = payload.pop('time_zone', None)
+
+        if (
+            not isinstance(repeat_days, list)
+            or not repeat_days
+            or any(type(day) is not int or day < 0 or day > 6 for day in repeat_days)
+            or len(set(repeat_days)) != len(repeat_days)
+        ):
+            raise ValidationError({
+                'repeat_days': 'Choose one or more unique weekdays (0=Monday through 6=Sunday).'
+            })
+
+        if not isinstance(repeat_until, str):
+            raise ValidationError({'repeat_until': 'Provide an end date for the recurring schedule.'})
+        try:
+            end_date = date.fromisoformat(repeat_until)
+        except ValueError:
+            raise ValidationError({'repeat_until': 'Enter a valid end date.'})
+
+        try:
+            schedule_zone = ZoneInfo(time_zone)
+        except (TypeError, ZoneInfoNotFoundError):
+            raise ValidationError({'time_zone': 'Provide a valid time zone.'})
+
+        serializer = GameSerializer(data=payload, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        start_datetime = serializer.validated_data['date_time']
+        local_start = start_datetime.astimezone(schedule_zone)
+        start_date = local_start.date()
+        if end_date < start_date:
+            raise ValidationError({'repeat_until': 'The end date must be on or after the first game.'})
+        if end_date > start_date + timedelta(days=365):
+            raise ValidationError({'repeat_until': 'Recurring schedules can cover up to one year.'})
+
+        now = timezone.now()
+        game_data = dict(serializer.validated_data)
+        game_data.pop('date_time')
+        games = []
+        current_date = start_date
+        while current_date <= end_date:
+            if current_date.weekday() in repeat_days:
+                occurrence = datetime.combine(
+                    current_date,
+                    local_start.timetz().replace(tzinfo=None),
+                    tzinfo=schedule_zone,
+                ).astimezone(datetime_timezone.utc)
+                if occurrence > now:
+                    games.append(Game(
+                        **game_data,
+                        host=request.user,
+                        date_time=occurrence,
+                    ))
+            current_date += timedelta(days=1)
+
+        if not games:
+            raise ValidationError({
+                'repeat_days': 'No future games match the selected weekdays and date range.'
+            })
+
+        with transaction.atomic():
+            for game in games:
+                game.save()
+
+        return Response(
+            GameSerializer(games, many=True, context={'request': request}).data,
+            status=201,
+        )
 
 
 class MyHostedGamesView(generics.ListAPIView):

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
+import { useAutoRefresh } from "../../utils/useAutoRefresh";
 
 const listFrom = (data) => (
   Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : []
@@ -27,6 +28,12 @@ export function RatingsPanel({ games, onBack }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const loadRatings = async () => {
+    const [recData, givData] = await Promise.all([api("/api/ratings/received/"), api("/api/ratings/given/")]);
+    setReceived(listFrom(recData));
+    setGiven(listFrom(givData));
+  };
+
   useEffect(() => {
     let cancelled = false;
     Promise.all([api("/api/ratings/received/"), api("/api/ratings/given/")])
@@ -42,6 +49,8 @@ export function RatingsPanel({ games, onBack }) {
       cancelled = true;
     };
   }, []);
+
+  useAutoRefresh(loadRatings);
 
   const submitRating = async (e) => {
     e.preventDefault();
@@ -339,24 +348,68 @@ export function VerificationPanel({ onBack }) {
   );
 }
 
-export function PremiumPanel({ onBack }) {
+const PROFILE_THEMES = [
+  { value: "default", label: "Classic" },
+  { value: "court", label: "Court" },
+  { value: "sunset", label: "Sunset" },
+  { value: "midnight", label: "Midnight" },
+];
+
+const CUSTOM_PROFILE_BADGES = [
+  "Weekend Warrior",
+  "Early Bird",
+  "Team Player",
+  "Court Regular",
+  "Sports Explorer",
+];
+
+const PLUS_FEATURES = [
+  "Skill-level, time-slot, and distance filters",
+  "Preferred sports and group preferences",
+  "Recurring weekly game schedules",
+  "Custom profile themes, sections, and sports interests",
+  "Custom community badges (separate from verification)",
+];
+
+export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, onSubscriptionChanged }) {
   const [current, setCurrent] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [customization, setCustomization] = useState({
+    profile_theme: profile?.profile_theme || "default",
+    featured_sports: profile?.featured_sports || [],
+    custom_sections: profile?.custom_sections || [],
+    custom_badges: profile?.custom_badges || [],
+  });
+  const [sectionDraft, setSectionDraft] = useState({ title: "", content: "" });
+
+  useEffect(() => {
+    setCustomization({
+      profile_theme: profile?.profile_theme || "default",
+      featured_sports: profile?.featured_sports || [],
+      custom_sections: profile?.custom_sections || [],
+      custom_badges: profile?.custom_badges || [],
+    });
+  }, [profile]);
 
   const loadSubscriptions = async () => {
     const [currData, histData] = await Promise.all([
       api("/api/subscriptions/current/"),
       api("/api/subscriptions/"),
     ]);
-    setCurrent(listFrom(currData)[0] || null);
+    const activeSubscription = listFrom(currData)[0] || null;
+    setCurrent(activeSubscription);
+    onSubscriptionChanged?.(activeSubscription);
     setHistory(listFrom(histData));
   };
 
   useEffect(() => {
     loadSubscriptions().catch((err) => setError(err.message));
   }, []);
+
+  useAutoRefresh(loadSubscriptions);
 
   const activatePlan = async (plan) => {
     setError("");
@@ -367,47 +420,261 @@ export function PremiumPanel({ onBack }) {
         body: { plan },
       });
       await loadSubscriptions();
-      setMessage(`Activated ${plan} plan.`);
+      setMessage(`Plus ${plan} is active. Payment processing is currently in demo mode.`);
     } catch (err) {
       setError(err.message);
     }
   };
 
+  const saveCustomization = async (event) => {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    setSavingProfile(true);
+    try {
+      const updatedProfile = await api("/api/profiles/me/", {
+        method: "PATCH",
+        body: customization,
+      });
+      onProfileUpdated?.(updatedProfile);
+      setMessage("Your Plus profile customization has been saved.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const addCustomSection = () => {
+    if (
+      !sectionDraft.title.trim()
+      || !sectionDraft.content.trim()
+      || customization.custom_sections.length >= 3
+    ) return;
+    setCustomization((currentSettings) => ({
+      ...currentSettings,
+      custom_sections: [
+        ...currentSettings.custom_sections,
+        { title: sectionDraft.title.trim(), content: sectionDraft.content.trim() },
+      ],
+    }));
+    setSectionDraft({ title: "", content: "" });
+  };
+
+  const toggleFeaturedSport = (sportId) => {
+    setCustomization((currentSettings) => {
+      const currentIds = currentSettings.featured_sports.map(String);
+      const nextIds = currentIds.includes(String(sportId))
+        ? currentIds.filter((id) => id !== String(sportId))
+        : currentIds.length < 5
+          ? [...currentIds, String(sportId)]
+          : currentIds;
+      return { ...currentSettings, featured_sports: nextIds };
+    });
+  };
+
+  const toggleCustomBadge = (badge) => {
+    setCustomization((currentSettings) => ({
+      ...currentSettings,
+      custom_badges: currentSettings.custom_badges.includes(badge)
+        ? currentSettings.custom_badges.filter((selected) => selected !== badge)
+        : currentSettings.custom_badges.length < 3
+          ? [...currentSettings.custom_badges, badge]
+          : currentSettings.custom_badges,
+    }));
+  };
+
+  const isPlus = Boolean(current?.is_active);
+
   return (
     <section className="dashboard-panel">
       <PanelBack onBack={onBack} />
-      <h2 className="section-title">Trivamvir Premium</h2>
-      <div className="modal-info">
+      <div className="premium-hero">
+        <span className="premium-eyebrow">LEVEL UP YOUR GAME</span>
+        <h2 className="section-title">Find your people. Play more.</h2>
+        <p className="panel-copy">Start free, or unlock the full Plus toolkit for discovering and hosting games.</p>
+      </div>
+      <div className="premium-status modal-info">
         <div className="info-row">
           <span>Active plan</span>
-          <strong>{current ? `${current.plan} (${current.status})` : "Free"}</strong>
+          <strong>{isPlus ? `Plus ${current.plan}` : "Free"}</strong>
         </div>
         {current?.end_date && (
           <div className="info-row">
-            <span>Valid until</span>
+            <span>Current term ends</span>
             <strong>{new Date(current.end_date).toLocaleDateString()}</strong>
           </div>
         )}
       </div>
-      <div className="panel-actions">
-        <button type="button" className="btn-primary" onClick={() => activatePlan("monthly")}>
-          Activate Monthly
-        </button>
-        <button type="button" className="btn-secondary" onClick={() => activatePlan("yearly")}>
-          Activate Yearly
-        </button>
+
+      <div className="premium-plan-grid">
+        <article className={`premium-plan-card ${!isPlus ? "selected" : ""}`}>
+          <div className="premium-plan-heading">
+            <div>
+              <span className="premium-plan-label">ESSENTIALS</span>
+              <h3>Free</h3>
+            </div>
+            {!isPlus && <span className="premium-current-badge">CURRENT</span>}
+          </div>
+          <p className="premium-price">₹0 <span>forever</span></p>
+          <ul className="premium-feature-list">
+            <li><span className="feature-included">✓</span> Discover games with basic filters</li>
+            <li><span className="feature-excluded">—</span> Advanced discovery filters</li>
+            <li><span className="feature-excluded">—</span> Recurring game schedules</li>
+            <li><span className="feature-excluded">—</span> Plus profile customization</li>
+          </ul>
+          <button type="button" className="btn-secondary premium-plan-button" disabled>
+            {!isPlus ? "Your current plan" : "Free after expiry"}
+          </button>
+        </article>
+
+        <article className={`premium-plan-card ${current?.plan === "monthly" && isPlus ? "selected" : ""}`}>
+          <div className="premium-plan-heading">
+            <div>
+              <span className="premium-plan-label">PLUS</span>
+              <h3>Monthly</h3>
+            </div>
+            {current?.plan === "monthly" && isPlus && <span className="premium-current-badge">CURRENT</span>}
+          </div>
+          <p className="premium-price">₹99 <span>/ month</span></p>
+          <ul className="premium-feature-list">
+            {PLUS_FEATURES.map((feature) => <li key={feature}><span className="feature-included">✓</span> {feature}</li>)}
+          </ul>
+          <button type="button" className="btn-primary premium-plan-button" onClick={() => activatePlan("monthly")}>
+            {current?.plan === "monthly" && isPlus ? "Renew monthly" : "Choose monthly"}
+          </button>
+        </article>
+
+        <article className={`premium-plan-card premium-plan-featured ${current?.plan === "yearly" && isPlus ? "selected" : ""}`}>
+          <div className="premium-plan-heading">
+            <div>
+              <span className="premium-plan-label">BEST VALUE · PLUS</span>
+              <h3>Yearly</h3>
+            </div>
+            {current?.plan === "yearly" && isPlus && <span className="premium-current-badge">CURRENT</span>}
+          </div>
+          <p className="premium-price">₹799 <span>/ year</span></p>
+          <p className="premium-savings">Save ₹389 compared with monthly</p>
+          <ul className="premium-feature-list">
+            {PLUS_FEATURES.map((feature) => <li key={feature}><span className="feature-included">✓</span> {feature}</li>)}
+          </ul>
+          <button type="button" className="btn-primary premium-plan-button" onClick={() => activatePlan("yearly")}>
+            {current?.plan === "yearly" && isPlus ? "Renew yearly" : "Choose yearly"}
+          </button>
+        </article>
       </div>
+      <p className="premium-payment-note">Payments are not connected yet. Plan activation is in demo mode; no payment is collected.</p>
       {message && <p className="panel-hint">{message}</p>}
       {error && <p className="panel-error" role="alert">{error}</p>}
+
+      <section className="premium-customization">
+        <div>
+          <span className="premium-plan-label">MAKE IT YOURS</span>
+          <h3 className="section-title">Plus profile studio</h3>
+          <p className="panel-copy">Show your style, the sports you love, and what makes you a great teammate.</p>
+        </div>
+        {isPlus ? (
+          <form className="panel-form panel-form-stacked" onSubmit={saveCustomization}>
+            <label className="panel-label" htmlFor="profile-theme">Profile theme</label>
+            <select
+              id="profile-theme"
+              className="auth-input"
+              value={customization.profile_theme}
+              onChange={(event) => setCustomization({ ...customization, profile_theme: event.target.value })}
+            >
+              {PROFILE_THEMES.map((theme) => <option key={theme.value} value={theme.value}>{theme.label}</option>)}
+            </select>
+
+            <span className="panel-label">Featured sports interests <span className="panel-hint">(choose up to 5)</span></span>
+            <div className="premium-choice-grid">
+              {sports.map((sport) => (
+                <label key={sport.id} className="premium-choice">
+                  <input
+                    type="checkbox"
+                    checked={customization.featured_sports.map(String).includes(String(sport.id))}
+                    onChange={() => toggleFeaturedSport(sport.id)}
+                  />
+                  {sport.name}
+                </label>
+              ))}
+              {sports.length === 0 && <span className="panel-hint">No sports are available to feature yet.</span>}
+            </div>
+
+            <span className="panel-label">Custom profile badges <span className="panel-hint">(not verification badges)</span></span>
+            <div className="premium-choice-grid">
+              {CUSTOM_PROFILE_BADGES.map((badge) => (
+                <label key={badge} className="premium-choice">
+                  <input
+                    type="checkbox"
+                    checked={customization.custom_badges.includes(badge)}
+                    onChange={() => toggleCustomBadge(badge)}
+                  />
+                  {badge}
+                </label>
+              ))}
+            </div>
+
+            <span className="panel-label">Additional profile sections <span className="panel-hint">({customization.custom_sections.length}/3)</span></span>
+            {customization.custom_sections.map((section, index) => (
+              <div className="premium-custom-section" key={`${section.title}-${index}`}>
+                <div><strong>{section.title}</strong><p className="panel-copy">{section.content}</p></div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  aria-label={`Remove ${section.title} section`}
+                  onClick={() => setCustomization({
+                    ...customization,
+                    custom_sections: customization.custom_sections.filter((_, sectionIndex) => sectionIndex !== index),
+                  })}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            {customization.custom_sections.length < 3 && (
+              <div className="premium-section-draft">
+                <input
+                  className="auth-input"
+                  maxLength="50"
+                  placeholder="Section title (e.g. My game-day ritual)"
+                  value={sectionDraft.title}
+                  onChange={(event) => setSectionDraft({ ...sectionDraft, title: event.target.value })}
+                />
+                <textarea
+                  className="auth-input"
+                  maxLength="300"
+                  placeholder="Share a little more about yourself"
+                  value={sectionDraft.content}
+                  onChange={(event) => setSectionDraft({ ...sectionDraft, content: event.target.value })}
+                />
+                <button type="button" className="btn-secondary" onClick={addCustomSection}>Add section</button>
+              </div>
+            )}
+            <button type="submit" className="btn-primary" disabled={savingProfile}>
+              {savingProfile ? "Saving..." : "Save profile studio"}
+            </button>
+          </form>
+        ) : (
+          <div className="premium-unlock-card">
+            <strong>Make your profile stand out with Plus</strong>
+            <p className="panel-copy">Choose a theme, feature sports, add your own sections, and collect community badges.</p>
+          </div>
+        )}
+      </section>
+
       {history.length > 0 && (
         <>
-          <h3 className="section-title">Subscription history</h3>
+          <h3 className="section-title">Plan history</h3>
           {history.map((sub) => (
             <article className="game-card" key={sub.id}>
               <div className="game-card-top">
-                <strong>{sub.plan}</strong>
+                <strong>Plus {sub.plan} · ₹{sub.amount_inr}</strong>
                 <span className="level-badge">{sub.status}</span>
               </div>
+              <p className="panel-copy">
+                {sub.start_date ? new Date(sub.start_date).toLocaleDateString() : "Not started"}
+                {sub.end_date ? ` – ${new Date(sub.end_date).toLocaleDateString()}` : ""}
+              </p>
             </article>
           ))}
         </>

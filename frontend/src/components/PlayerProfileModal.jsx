@@ -60,10 +60,16 @@ export default function PlayerProfileModal({ player, onClose }) {
   const displayName = details.full_name || details.username || "Player";
   const avatarLetter = displayName.charAt(0).toUpperCase();
   const preferredSports = Array.isArray(details.preferred_sports) ? details.preferred_sports : [];
+  const featuredSports = Array.isArray(details.featured_sports) ? details.featured_sports : [];
+  const customBadges = Array.isArray(details.custom_badges) ? details.custom_badges : [];
+  const customSections = Array.isArray(details.custom_sections) ? details.custom_sections : [];
 
   return (
     <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={`${displayName} profile`}>
-      <div className="modal-sheet player-profile-sheet" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`modal-sheet player-profile-sheet player-profile-theme ${details.profile_theme || "default"}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-top-bar player-modal-top-bar">
           <button type="button" className="btn-secondary panel-back" onClick={onClose}>
             ← Back
@@ -115,6 +121,12 @@ export default function PlayerProfileModal({ player, onClose }) {
             </span>
           </div>
         </div>
+        {customBadges.length > 0 && details.is_profile_public !== false && (
+          <div className="custom-profile-badges" aria-label="Community badges">
+            <span className="panel-label">Community badges</span>
+            {customBadges.map((badge) => <span key={badge} className="custom-profile-badge">{badge}</span>)}
+          </div>
+        )}
 
         {details.is_profile_public === false ? (
           <p className="profile-bio-box">
@@ -123,6 +135,13 @@ export default function PlayerProfileModal({ player, onClose }) {
         ) : (
           details.bio && <p className="profile-bio-box">{details.bio}</p>
         )}
+
+        {customSections.map((section, index) => (
+          <article className="custom-profile-section" key={`${section.title}-${index}`}>
+            <h3>{section.title}</h3>
+            <p>{section.content}</p>
+          </article>
+        ))}
 
         <div className="modal-info">
           <div className="info-row">
@@ -133,6 +152,12 @@ export default function PlayerProfileModal({ player, onClose }) {
             <div className="info-row">
               <span>Preferred Sports</span>
               <strong>{preferredSports.length > 0 ? preferredSports.join(", ") : "Not set"}</strong>
+            </div>
+          )}
+          {featuredSports.length > 0 && details.is_profile_public !== false && (
+            <div className="info-row">
+              <span>Featured interests</span>
+              <strong>{featuredSports.join(", ")}</strong>
             </div>
           )}
           <div className="info-row">
