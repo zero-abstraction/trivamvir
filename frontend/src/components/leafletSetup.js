@@ -17,18 +17,19 @@ export const DEFAULT_ZOOM = 11;
 
 export const MAP_TILE_URL =
   import.meta.env.VITE_MAP_TILE_URL ||
-  "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  "https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png";
 
 export const MAP_TILE_ATTRIBUTION =
   import.meta.env.VITE_MAP_TILE_ATTRIBUTION ||
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, Tiles style by <a href="https://www.hotosm.org/" target="_blank" rel="noreferrer">Humanitarian OpenStreetMap Team</a> hosted by <a href="https://openstreetmap.fr/" target="_blank" rel="noreferrer">OpenStreetMap France</a>';
 
 export const MAP_TILE_SUBDOMAINS =
-  import.meta.env.VITE_MAP_TILE_SUBDOMAINS || "abcd";
+  import.meta.env.VITE_MAP_TILE_SUBDOMAINS || "abc";
 
 export const TILE_LAYER_PROPS = {
   url: MAP_TILE_URL,
   attribution: MAP_TILE_ATTRIBUTION,
+  maxNativeZoom: 19,
   maxZoom: 20,
   ...(MAP_TILE_URL.includes("{s}") ? { subdomains: MAP_TILE_SUBDOMAINS } : {}),
 };
