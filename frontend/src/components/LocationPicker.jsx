@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, TILE_LAYER_PROPS } from "./leafletSetup";
 import { reverseGeocode, searchAddress } from "../services/geocoding";
+import { checkGeolocationPermission, requestCurrentPosition } from "../utils/geolocation";
 import "./LocationPicker.css";
 
 function MapController({ center, zoom }) {
@@ -50,21 +51,26 @@ export default function LocationPicker({
   const [suggestedAddress, setSuggestedAddress] = useState("");
   const reverseAbortRef = useRef(null);
 
-  // Try centering on user's current location on mount when no pin is set yet
+  // Center automatically on mount only when permission was already granted
   useEffect(() => {
-    if (hasPin || typeof navigator === "undefined" || !navigator.geolocation) {
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setMapCenter([pos.coords.latitude, pos.coords.longitude]);
-        setMapZoom(13);
-      },
-      () => {
-        // Keep default Delhi NCR center if denied or unavailable
-      },
-      { timeout: 4000 }
-    );
+    if (hasPin) return;
+    let cancelled = false;
+    checkGeolocationPermission().then((state) => {
+      if (cancelled || state !== "granted") return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (!cancelled) {
+            setMapCenter([pos.coords.latitude, pos.coords.longitude]);
+            setMapZoom(13);
+          }
+        },
+        () => {},
+        { timeout: 8000 }
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [hasPin]);
 
   // Debounced (>= 550ms) Nominatim address search
@@ -139,25 +145,14 @@ export default function LocationPicker({
   };
 
   const handleUseCurrentLocation = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoStatus("Geolocation is not supported by your browser.");
-      return;
-    }
-    setGeoStatus("Detecting your current location...");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+    requestCurrentPosition({
+      onDetecting: (msg) => setGeoStatus(msg),
+      onSuccess: (pos) => {
         setGeoStatus("");
         handlePinSelected(pos.coords.latitude, pos.coords.longitude);
       },
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) {
-          setGeoStatus("Location permission denied. Search an address or click the map to pin.");
-        } else {
-          setGeoStatus("Could not determine your current location. Please pin on the map.");
-        }
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+      onError: (msg) => setGeoStatus(msg),
+    });
   };
 
   return (

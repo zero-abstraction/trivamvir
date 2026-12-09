@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, TILE_LAYER_PROPS } from "./leafletSetup";
 import { searchAddress } from "../services/geocoding";
+import { checkGeolocationPermission, requestCurrentPosition } from "../utils/geolocation";
 
 function MapViewController({ center, zoom }) {
   const map = useMap();
@@ -92,21 +93,39 @@ export default function GamesMap({
 
   const requestUserLocation = useCallback(
     (isManual = false, signal = undefined) => {
-      if (typeof navigator === "undefined" || !navigator.geolocation) {
-        if (isManual) {
-          setLocationStatus("Geolocation is not supported by your browser.");
-        }
-        fallbackToCityOrGame(signal);
+      if (!isManual) {
+        checkGeolocationPermission().then((state) => {
+          if (state !== "granted") {
+            if (state === "prompt") {
+              setLocationStatus("Tap 'Locate me' to allow location access and center the map near you.");
+            }
+            fallbackToCityOrGame(signal);
+            return;
+          }
+          setLocating(true);
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const nextPos = [pos.coords.latitude, pos.coords.longitude];
+              setUserPosition(nextPos);
+              setMapCenter(nextPos);
+              setMapZoom(13);
+              setLocationStatus("");
+              setLocating(false);
+            },
+            () => {
+              setLocating(false);
+              fallbackToCityOrGame(signal);
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+          );
+        });
         return;
       }
 
       setLocating(true);
-      if (isManual) {
-        setLocationStatus("Detecting your location...");
-      }
-
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
+      requestCurrentPosition({
+        onDetecting: (msg) => setLocationStatus(msg),
+        onSuccess: (pos) => {
           const nextPos = [pos.coords.latitude, pos.coords.longitude];
           setUserPosition(nextPos);
           setMapCenter(nextPos);
@@ -114,15 +133,12 @@ export default function GamesMap({
           setLocationStatus("");
           setLocating(false);
         },
-        () => {
+        onError: (msg) => {
           setLocating(false);
-          if (isManual) {
-            setLocationStatus("Location access denied. Showing your city area instead.");
-          }
+          setLocationStatus(msg);
           fallbackToCityOrGame(signal);
         },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
-      );
+      });
     },
     [fallbackToCityOrGame]
   );
