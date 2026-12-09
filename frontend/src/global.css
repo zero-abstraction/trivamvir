@@ -498,3 +498,97 @@ html[data-theme="light"] .info-row-stacked {
   border-top-color: #e5e7eb;
   color: #4b5563;
 }
+
+html[data-theme="light"] .premium-hero,
+html[data-theme="light"] .premium-plan-card,
+html[data-theme="light"] .premium-customization,
+html[data-theme="light"] .premium-custom-section,
+html[data-theme="light"] .premium-section-draft,
+html[data-theme="light"] .premium-filter-panel,
+html[data-theme="light"] .recurrence-option,
+html[data-theme="light"] .recurrence-fields,
+html[data-theme="light"] .custom-profile-section {
+  background-color: #f8f9fa;
+  color: #111827;
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .premium-plan-featured {
+  background: linear-gradient(160deg, rgba(255, 101, 0, 0.08), transparent 60%), #fffaf7;
+  border-color: rgba(194, 65, 12, 0.35);
+}
+
+html[data-theme="light"] .premium-hero {
+  background: radial-gradient(circle at top right, rgba(255, 101, 0, 0.1), transparent 55%), #fffaf7;
+  border-color: rgba(194, 65, 12, 0.25);
+}
+
+html[data-theme="light"] .premium-plan-heading h3,
+html[data-theme="light"] .premium-price,
+html[data-theme="light"] .premium-feature-list,
+html[data-theme="light"] .premium-choice,
+html[data-theme="light"] .premium-custom-section strong,
+html[data-theme="light"] .premium-filter-heading h3,
+html[data-theme="light"] .premium-filter-field,
+html[data-theme="light"] .premium-unlock-card strong,
+html[data-theme="light"] .premium-filter-upsell,
+html[data-theme="light"] .custom-profile-section h3 {
+  color: #111827;
+}
+
+html[data-theme="light"] .premium-price span,
+html[data-theme="light"] .premium-payment-note,
+html[data-theme="light"] .premium-filter-upsell small,
+html[data-theme="light"] .custom-profile-section p,
+html[data-theme="light"] .premium-custom-section .panel-copy {
+  color: #4b5563;
+}
+
+html[data-theme="light"] .premium-plan-label,
+html[data-theme="light"] .premium-eyebrow,
+html[data-theme="light"] .premium-inline-link {
+  color: #c2410c;
+}
+
+html[data-theme="light"] .premium-current-badge,
+html[data-theme="light"] .custom-profile-badge {
+  background: #fff3eb;
+  color: #9a3412;
+  border-color: #fdba74;
+}
+
+html[data-theme="light"] .premium-savings,
+html[data-theme="light"] .feature-included {
+  color: #15803d;
+}
+
+html[data-theme="light"] .feature-excluded {
+  color: #6b7280;
+}
+
+html[data-theme="light"] .premium-unlock-card,
+html[data-theme="light"] .premium-filter-upsell {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+html[data-theme="light"] .premium-filter-upsell:hover {
+  background: #ffedd5;
+}
+
+html[data-theme="light"] .premium-custom-section,
+html[data-theme="light"] .custom-profile-section {
+  border-color: #e5e7eb;
+}
+
+html[data-theme="light"] .player-profile-theme.court {
+  background: linear-gradient(160deg, rgba(22, 163, 74, 0.08), transparent 38%), #ffffff;
+}
+
+html[data-theme="light"] .player-profile-theme.sunset {
+  background: linear-gradient(160deg, rgba(255, 101, 0, 0.1), rgba(190, 24, 93, 0.04) 45%, transparent), #ffffff;
+}
+
+html[data-theme="light"] .player-profile-theme.midnight {
+  background: linear-gradient(160deg, rgba(79, 70, 229, 0.09), transparent 42%), #ffffff;
+}
