@@ -327,6 +327,11 @@ EMAIL_VERIFICATION_EXPIRY_MINUTES = int(
     os.environ.get('EMAIL_VERIFICATION_EXPIRY_MINUTES', '10')
 )
 
+# Razorpay (Plus subscription payments)
+RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '').strip()
+RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '').strip()
+RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '').strip()
+
 AUTH_USER_MODEL = 'users.User'
 AUTHENTICATION_BACKENDS = [
     'users.authentication.EmailOrPhoneBackend',

@@ -419,11 +419,56 @@ const PLUS_FEATURES = [
   "Custom community badges (separate from verification)",
 ];
 
+const RAZORPAY_CHECKOUT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
+
+let razorpayScriptPromise = null;
+
+function loadRazorpayCheckout() {
+  if (typeof window === "undefined") {
+    return Promise.reject(new Error("Razorpay Checkout is only available in the browser."));
+  }
+  if (window.Razorpay) {
+    return Promise.resolve(window.Razorpay);
+  }
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
+  razorpayScriptPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${RAZORPAY_CHECKOUT_SRC}"]`);
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.Razorpay), { once: true });
+      existing.addEventListener("error", () => {
+        razorpayScriptPromise = null;
+        reject(new Error("Could not load Razorpay Checkout. Check your connection or ad blocker."));
+      }, { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = RAZORPAY_CHECKOUT_SRC;
+    script.async = true;
+    script.onload = () => {
+      if (window.Razorpay) {
+        resolve(window.Razorpay);
+      } else {
+        razorpayScriptPromise = null;
+        reject(new Error("Razorpay Checkout failed to initialize."));
+      }
+    };
+    script.onerror = () => {
+      razorpayScriptPromise = null;
+      reject(new Error("Could not load Razorpay Checkout. Check your connection or ad blocker."));
+    };
+    document.body.appendChild(script);
+  });
+  return razorpayScriptPromise;
+}
+
 export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, onSubscriptionChanged }) {
   const [current, setCurrent] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [processingPlan, setProcessingPlan] = useState(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [customization, setCustomization] = useState({
     profile_theme: profile?.profile_theme || "default",
@@ -459,18 +504,63 @@ export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, o
 
   useAutoRefresh(loadSubscriptions);
 
-  const activatePlan = async (plan) => {
+  const startRazorpayCheckout = async (plan) => {
     setError("");
     setMessage("");
+    setProcessingPlan(plan);
     try {
-      await api("/api/subscriptions/", {
-        method: "POST",
-        body: { plan },
+      const [orderData, RazorpayCheckout] = await Promise.all([
+        api("/api/subscriptions/razorpay/order/", {
+          method: "POST",
+          body: { plan },
+        }),
+        loadRazorpayCheckout(),
+      ]);
+
+      const rzp = new RazorpayCheckout({
+        key: orderData.key_id,
+        amount: orderData.amount,
+        currency: orderData.currency || "INR",
+        name: "Trivamvir",
+        description: `Trivamvir Plus (${plan === "yearly" ? "Yearly" : "Monthly"})`,
+        order_id: orderData.order_id,
+        prefill: orderData.prefill || {},
+        theme: { color: "#10b981" },
+        handler: async (paymentResponse) => {
+          try {
+            await api("/api/subscriptions/razorpay/verify/", {
+              method: "POST",
+              body: {
+                razorpay_order_id: paymentResponse.razorpay_order_id,
+                razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                razorpay_signature: paymentResponse.razorpay_signature,
+              },
+            });
+            await loadSubscriptions();
+            setMessage(`Plus ${plan} is now active! Payment ID: ${paymentResponse.razorpay_payment_id}`);
+          } catch (verifyErr) {
+            setError(verifyErr.message || "Payment succeeded, but verification failed. Please contact support.");
+          } finally {
+            setProcessingPlan(null);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setProcessingPlan(null);
+          },
+        },
       });
-      await loadSubscriptions();
-      setMessage(`Plus ${plan} is active. Payment processing is currently in demo mode.`);
+
+      rzp.on("payment.failed", (failureResponse) => {
+        const failureDescription = failureResponse?.error?.description || "Payment failed or was cancelled.";
+        setError(failureDescription);
+        setProcessingPlan(null);
+      });
+
+      rzp.open();
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Could not start Razorpay checkout.");
+      setProcessingPlan(null);
     }
   };
 
@@ -588,8 +678,17 @@ export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, o
           <ul className="premium-feature-list">
             {PLUS_FEATURES.map((feature) => <li key={feature}><span className="feature-included">✓</span> {feature}</li>)}
           </ul>
-          <button type="button" className="btn-primary premium-plan-button" onClick={() => activatePlan("monthly")}>
-            {current?.plan === "monthly" && isPlus ? "Renew monthly" : "Choose monthly"}
+          <button
+            type="button"
+            className="btn-primary premium-plan-button"
+            disabled={Boolean(processingPlan)}
+            onClick={() => startRazorpayCheckout("monthly")}
+          >
+            {processingPlan === "monthly"
+              ? "Opening Razorpay..."
+              : current?.plan === "monthly" && isPlus
+                ? "Renew monthly"
+                : "Choose monthly"}
           </button>
         </article>
 
@@ -606,12 +705,21 @@ export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, o
           <ul className="premium-feature-list">
             {PLUS_FEATURES.map((feature) => <li key={feature}><span className="feature-included">✓</span> {feature}</li>)}
           </ul>
-          <button type="button" className="btn-primary premium-plan-button" onClick={() => activatePlan("yearly")}>
-            {current?.plan === "yearly" && isPlus ? "Renew yearly" : "Choose yearly"}
+          <button
+            type="button"
+            className="btn-primary premium-plan-button"
+            disabled={Boolean(processingPlan)}
+            onClick={() => startRazorpayCheckout("yearly")}
+          >
+            {processingPlan === "yearly"
+              ? "Opening Razorpay..."
+              : current?.plan === "yearly" && isPlus
+                ? "Renew yearly"
+                : "Choose yearly"}
           </button>
         </article>
       </div>
-      <p className="premium-payment-note">Payments are not connected yet. Plan activation is in demo mode; no payment is collected.</p>
+      <p className="premium-payment-note">Payments are processed securely via Razorpay (UPI, cards, netbanking, and wallets).</p>
       {message && <p className="panel-hint">{message}</p>}
       {error && <p className="panel-error" role="alert">{error}</p>}
 
@@ -722,6 +830,7 @@ export function PremiumPanel({ onBack, profile, sports = [], onProfileUpdated, o
               <p className="panel-copy">
                 {sub.start_date ? new Date(sub.start_date).toLocaleDateString() : "Not started"}
                 {sub.end_date ? ` – ${new Date(sub.end_date).toLocaleDateString()}` : ""}
+                {sub.razorpay_payment_id ? ` · Payment ID: ${sub.razorpay_payment_id}` : ""}
               </p>
             </article>
           ))}

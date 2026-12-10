@@ -11,10 +11,12 @@ class SubscriptionAdmin(admin.ModelAdmin):
         'plan',
         'status',
         'amount_inr',
+        'razorpay_order_id',
+        'razorpay_payment_id',
         'start_date',
         'end_date',
     )
 
     list_filter = ('plan', 'status')
 
-    search_fields = ('user__email',)
+    search_fields = ('user__email', 'razorpay_order_id', 'razorpay_payment_id')

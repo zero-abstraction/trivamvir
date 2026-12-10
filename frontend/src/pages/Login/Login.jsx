@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, getToken, saveSession } from "../../api";
 import PrivacyTermsModal from "../../components/PrivacyTermsModal";
+import CustomerSupportCard from "../../components/CustomerSupportCard";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 import "./index.css";
 
@@ -295,6 +296,7 @@ function Login() {
             By continuing you agree to the Terms of Use and Privacy Policy.
           </p>
         )}
+        <CustomerSupportCard compact />
       </form>
       {isTermsOpen && <PrivacyTermsModal onClose={() => setIsTermsOpen(false)} />}
     </div>

@@ -15,6 +15,7 @@ class Subscription(models.Model):
         ('active', 'Active'),
         ('expired', 'Expired'),
         ('cancelled', 'Cancelled'),
+        ('failed', 'Failed'),
     ]
 
     user = models.ForeignKey(
@@ -35,6 +36,26 @@ class Subscription(models.Model):
     )
 
     amount_inr = models.PositiveIntegerField(default=0)
+
+    razorpay_order_id = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        db_index=True,
+    )
+
+    razorpay_payment_id = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        db_index=True,
+    )
+
+    razorpay_signature = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+    )
 
     start_date = models.DateTimeField(null=True, blank=True)
 

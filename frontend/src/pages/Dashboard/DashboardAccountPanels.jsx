@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { API_BASE, api } from "../../api";
+import CustomerSupportCard from "../../components/CustomerSupportCard";
 import { RatePlayersModal, RateVenueModal } from "../../components/MatchRatingModals";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
 import { useAutoRefresh } from "../../utils/useAutoRefresh";
@@ -235,13 +236,194 @@ export function NotificationsPanel({ currentUserId, onBack, onOpenGame }) {
   );
 }
 
+function SupportTicketsSection() {
+  const [tickets, setTickets] = useState([]);
+  const [supportSubject, setSupportSubject] = useState("");
+  const [supportMessage, setSupportMessage] = useState("");
+  const [loadingTickets, setLoadingTickets] = useState(true);
+  const [error, setError] = useState("");
+  const [supportErrors, setSupportErrors] = useState({});
+  const [supportAck, setSupportAck] = useState("");
+  const [supportSubmitError, setSupportSubmitError] = useState("");
+  const [submittingSupport, setSubmittingSupport] = useState(false);
+  const [closingTicketId, setClosingTicketId] = useState(null);
+
+  const refreshTickets = async () => {
+    const data = await api("/api/support/");
+    setTickets(listFrom(data));
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingTickets(true);
+    api("/api/support/")
+      .then((data) => {
+        if (!cancelled) setTickets(listFrom(data));
+      })
+      .catch((requestError) => {
+        if (!cancelled) setError(requestError.message || "Could not load support requests.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTickets(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useAutoRefresh(refreshTickets, { enabled: !loadingTickets });
+
+  const submitSupport = async (event) => {
+    event.preventDefault();
+    setSupportAck("");
+    setSupportSubmitError("");
+    const trimmedSubject = supportSubject.trim();
+    const trimmedMessage = supportMessage.trim();
+    const errors = validateMandatoryFields({
+      supportSubject: trimmedSubject,
+      supportMessage: trimmedMessage,
+    });
+    if (Object.keys(errors).length > 0) {
+      setSupportErrors(errors);
+      return;
+    }
+    setSupportErrors({});
+    setSubmittingSupport(true);
+    try {
+      const created = await api("/api/support/", {
+        method: "POST",
+        body: { subject: trimmedSubject, message: trimmedMessage },
+      });
+      setTickets((current) => [created, ...current]);
+      setSupportSubject("");
+      setSupportMessage("");
+      setSupportAck(
+        `Support request #${created.id} submitted (Status: ${created.status}). It is saved under My support requests below.`
+      );
+    } catch (requestError) {
+      setSupportSubmitError(requestError.message || "Could not submit support request.");
+    } finally {
+      setSubmittingSupport(false);
+    }
+  };
+
+  const closeSupportTicket = async (ticketId) => {
+    setError("");
+    setClosingTicketId(ticketId);
+    try {
+      const updated = await api(`/api/support/${ticketId}/`, {
+        method: "PATCH",
+        body: { status: "closed" },
+      });
+      setTickets((current) =>
+        current.map((item) => (item.id === ticketId ? updated : item))
+      );
+    } catch (requestError) {
+      setError(requestError.message || "Could not close support request.");
+    } finally {
+      setClosingTicketId(null);
+    }
+  };
+
+  return (
+    <>
+      <form className="panel-form panel-form-stacked" onSubmit={submitSupport} noValidate>
+        <h3 className="game-card-title">Help & support</h3>
+        <p className="panel-hint" style={{ margin: 0 }}>
+          Submit a complaint or issue—your request is saved for our support team to review.
+        </p>
+        <input
+          className="auth-input"
+          maxLength={150}
+          placeholder="Subject"
+          value={supportSubject}
+          onChange={(event) => {
+            setSupportSubject(event.target.value);
+            if (supportErrors.supportSubject) {
+              setSupportErrors((prev) => ({ ...prev, supportSubject: "" }));
+            }
+            if (supportAck) setSupportAck("");
+            if (supportSubmitError) setSupportSubmitError("");
+          }}
+        />
+        <FieldError message={supportErrors.supportSubject} />
+        <textarea
+          className="auth-input"
+          maxLength={5000}
+          placeholder="How can we help?"
+          value={supportMessage}
+          onChange={(event) => {
+            setSupportMessage(event.target.value);
+            if (supportErrors.supportMessage) {
+              setSupportErrors((prev) => ({ ...prev, supportMessage: "" }));
+            }
+            if (supportAck) setSupportAck("");
+            if (supportSubmitError) setSupportSubmitError("");
+          }}
+        />
+        <FieldError message={supportErrors.supportMessage} />
+        {supportAck && <p className="panel-success" role="status">{supportAck}</p>}
+        {supportSubmitError && <p className="panel-error" role="alert">{supportSubmitError}</p>}
+        <button className="btn-primary" type="submit" disabled={submittingSupport}>
+          {submittingSupport ? "Sending..." : "Send to support"}
+        </button>
+      </form>
+
+      <h3 className="section-title">My support requests ({tickets.length})</h3>
+      {loadingTickets && tickets.length === 0 && (
+        <p className="panel-hint">Loading support requests...</p>
+      )}
+      {!loadingTickets && tickets.length === 0 ? (
+        <p className="panel-empty">No support requests yet.</p>
+      ) : (
+        tickets.map((ticket) => (
+          <article className="game-card" key={ticket.id}>
+            <div className="game-card-top">
+              <strong>#{ticket.id} · {ticket.subject}</strong>
+              <span className="level-badge">{String(ticket.status || "open").replaceAll("_", " ")}</span>
+            </div>
+            {ticket.created_at && (
+              <div className="panel-hint">
+                Submitted {new Date(ticket.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+              </div>
+            )}
+            <p className="panel-copy">{ticket.message}</p>
+            {ticket.status !== "closed" && (
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ minHeight: 34, padding: "4px 12px" }}
+                disabled={closingTicketId === ticket.id}
+                onClick={() => closeSupportTicket(ticket.id)}
+              >
+                {closingTicketId === ticket.id ? "Closing..." : "Mark closed"}
+              </button>
+            )}
+          </article>
+        ))
+      )}
+      {error && <p className="panel-error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+export function SupportPanel({ onBack }) {
+  return (
+    <section className="dashboard-panel">
+      <BackButton onBack={onBack} />
+      <h2 className="section-title">Customer support</h2>
+      <CustomerSupportCard />
+      <SupportTicketsSection />
+    </section>
+  );
+}
+
 export function AccountPanel({ onBack, onSafetyChanged }) {
   const [accountUser, setAccountUser] = useState(null);
   const [verification, setVerification] = useState(null);
   const [subscription, setSubscription] = useState(null);
   const [blocked, setBlocked] = useState([]);
   const [reports, setReports] = useState([]);
-  const [tickets, setTickets] = useState([]);
   const [emailVerifyAck, setEmailVerifyAck] = useState("");
   const [emailVerifyErr, setEmailVerifyErr] = useState("");
   const [resendingEmail, setResendingEmail] = useState(false);
@@ -249,18 +431,14 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
   const [reportedUserTarget, setReportedUserTarget] = useState("");
   const [reportReason, setReportReason] = useState("other");
   const [reportDescription, setReportDescription] = useState("");
-  const [supportSubject, setSupportSubject] = useState("");
-  const [supportMessage, setSupportMessage] = useState("");
   const [error, setError] = useState("");
-  const [loadingTickets, setLoadingTickets] = useState(true);
 
   const refreshAccountData = async () => {
-    const [verificationRes, subscriptionRes, blockedRes, reportRes, ticketRes] = await Promise.allSettled([
+    const [verificationRes, subscriptionRes, blockedRes, reportRes] = await Promise.allSettled([
       api("/api/verification/me/"),
       api("/api/subscriptions/current/"),
       api("/api/safety/blocked/"),
       api("/api/safety/reports/"),
-      api("/api/support/"),
     ]);
     if (verificationRes.status === "fulfilled") setVerification(verificationRes.value);
     if (subscriptionRes.status === "fulfilled") {
@@ -268,9 +446,6 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
     }
     if (blockedRes.status === "fulfilled") setBlocked(listFrom(blockedRes.value));
     if (reportRes.status === "fulfilled") setReports(listFrom(reportRes.value));
-    if (ticketRes.status === "fulfilled") {
-      setTickets(listFrom(ticketRes.value));
-    }
   };
 
   const handleResendEmailVerification = async () => {
@@ -295,16 +470,14 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
 
   useEffect(() => {
     let cancelled = false;
-    setLoadingTickets(true);
     Promise.allSettled([
       api("/api/users/me/"),
       api("/api/verification/me/"),
       api("/api/subscriptions/current/"),
       api("/api/safety/blocked/"),
       api("/api/safety/reports/"),
-      api("/api/support/"),
     ])
-      .then(([userRes, verificationRes, subscriptionRes, blockedRes, reportRes, ticketRes]) => {
+      .then(([userRes, verificationRes, subscriptionRes, blockedRes, reportRes]) => {
         if (cancelled) return;
         if (userRes.status === "fulfilled") setAccountUser(userRes.value);
         if (verificationRes.status === "fulfilled") setVerification(verificationRes.value);
@@ -313,27 +486,14 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
         }
         if (blockedRes.status === "fulfilled") setBlocked(listFrom(blockedRes.value));
         if (reportRes.status === "fulfilled") setReports(listFrom(reportRes.value));
-        if (ticketRes.status === "fulfilled") {
-          setTickets(listFrom(ticketRes.value));
-        } else {
-          setError(ticketRes.reason?.message || "Could not load support requests.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingTickets(false);
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  useAutoRefresh(refreshAccountData, { enabled: !loadingTickets });
+  useAutoRefresh(refreshAccountData);
 
-  const [supportErrors, setSupportErrors] = useState({});
-  const [supportAck, setSupportAck] = useState("");
-  const [supportSubmitError, setSupportSubmitError] = useState("");
-  const [submittingSupport, setSubmittingSupport] = useState(false);
-  const [closingTicketId, setClosingTicketId] = useState(null);
   const [blockError, setBlockError] = useState("");
   const [blockAck, setBlockAck] = useState("");
   const [blocking, setBlocking] = useState(false);
@@ -430,58 +590,6 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
       setReportError(requestError.message || "Could not submit report.");
     } finally {
       setReporting(false);
-    }
-  };
-
-  const submitSupport = async (event) => {
-    event.preventDefault();
-    setSupportAck("");
-    setSupportSubmitError("");
-    const trimmedSubject = supportSubject.trim();
-    const trimmedMessage = supportMessage.trim();
-    const errors = validateMandatoryFields({
-      supportSubject: trimmedSubject,
-      supportMessage: trimmedMessage,
-    });
-    if (Object.keys(errors).length > 0) {
-      setSupportErrors(errors);
-      return;
-    }
-    setSupportErrors({});
-    setSubmittingSupport(true);
-    try {
-      const created = await api("/api/support/", {
-        method: "POST",
-        body: { subject: trimmedSubject, message: trimmedMessage },
-      });
-      setTickets((current) => [created, ...current]);
-      setSupportSubject("");
-      setSupportMessage("");
-      setSupportAck(
-        `Support request #${created.id} submitted (Status: ${created.status}). It is saved under My support requests below.`
-      );
-    } catch (requestError) {
-      setSupportSubmitError(requestError.message || "Could not submit support request.");
-    } finally {
-      setSubmittingSupport(false);
-    }
-  };
-
-  const closeSupportTicket = async (ticketId) => {
-    setError("");
-    setClosingTicketId(ticketId);
-    try {
-      const updated = await api(`/api/support/${ticketId}/`, {
-        method: "PATCH",
-        body: { status: "closed" },
-      });
-      setTickets((current) =>
-        current.map((item) => (item.id === ticketId ? updated : item))
-      );
-    } catch (requestError) {
-      setError(requestError.message || "Could not close support request.");
-    } finally {
-      setClosingTicketId(null);
     }
   };
 
@@ -659,81 +767,8 @@ export function AccountPanel({ onBack, onSafetyChanged }) {
         )}
       </form>
 
-      <form className="panel-form panel-form-stacked" onSubmit={submitSupport} noValidate>
-        <h3 className="game-card-title">Help & support</h3>
-        <p className="panel-hint" style={{ margin: 0 }}>
-          Submit a complaint or issue—your request is saved for our support team to review.
-        </p>
-        <input
-          className="auth-input"
-          maxLength={150}
-          placeholder="Subject"
-          value={supportSubject}
-          onChange={(event) => {
-            setSupportSubject(event.target.value);
-            if (supportErrors.supportSubject) {
-              setSupportErrors((prev) => ({ ...prev, supportSubject: "" }));
-            }
-            if (supportAck) setSupportAck("");
-            if (supportSubmitError) setSupportSubmitError("");
-          }}
-        />
-        <FieldError message={supportErrors.supportSubject} />
-        <textarea
-          className="auth-input"
-          maxLength={5000}
-          placeholder="How can we help?"
-          value={supportMessage}
-          onChange={(event) => {
-            setSupportMessage(event.target.value);
-            if (supportErrors.supportMessage) {
-              setSupportErrors((prev) => ({ ...prev, supportMessage: "" }));
-            }
-            if (supportAck) setSupportAck("");
-            if (supportSubmitError) setSupportSubmitError("");
-          }}
-        />
-        <FieldError message={supportErrors.supportMessage} />
-        {supportAck && <p className="panel-success" role="status">{supportAck}</p>}
-        {supportSubmitError && <p className="panel-error" role="alert">{supportSubmitError}</p>}
-        <button className="btn-primary" type="submit" disabled={submittingSupport}>
-          {submittingSupport ? "Sending..." : "Send to support"}
-        </button>
-      </form>
-
-      <h3 className="section-title">My support requests ({tickets.length})</h3>
-      {loadingTickets && tickets.length === 0 && (
-        <p className="panel-hint">Loading support requests...</p>
-      )}
-      {!loadingTickets && tickets.length === 0 ? (
-        <p className="panel-empty">No support requests yet.</p>
-      ) : (
-        tickets.map((ticket) => (
-          <article className="game-card" key={ticket.id}>
-            <div className="game-card-top">
-              <strong>#{ticket.id} · {ticket.subject}</strong>
-              <span className="level-badge">{String(ticket.status || "open").replaceAll("_", " ")}</span>
-            </div>
-            {ticket.created_at && (
-              <div className="panel-hint">
-                Submitted {new Date(ticket.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
-              </div>
-            )}
-            <p className="panel-copy">{ticket.message}</p>
-            {ticket.status !== "closed" && (
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ minHeight: 34, padding: "4px 12px" }}
-                disabled={closingTicketId === ticket.id}
-                onClick={() => closeSupportTicket(ticket.id)}
-              >
-                {closingTicketId === ticket.id ? "Closing..." : "Mark closed"}
-              </button>
-            )}
-          </article>
-        ))
-      )}
+      <CustomerSupportCard />
+      <SupportTicketsSection />
       <p className="panel-hint">Blocked players: {blocked.length} · Reports submitted: {reports.length}</p>
       {error && <p className="panel-error" role="alert">{error}</p>}
     </section>

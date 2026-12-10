@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import logo from "../../assets/Logo.png";
+import CustomerSupportCard from "../../components/CustomerSupportCard";
 import "./Welcome.css";
 
 function Welcome() {
@@ -60,6 +61,7 @@ function Welcome() {
       <Link to="/login" className="welcome-login-link">
         Already have an account? <span className="login-highlight">Log in</span>
       </Link>
+      <CustomerSupportCard compact />
     </div>
   );
 }

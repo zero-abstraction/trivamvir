@@ -25,6 +25,7 @@ import {
 import {
   AccountPanel,
   NotificationsPanel,
+  SupportPanel,
 } from "./DashboardAccountPanels";
 import {
   AccountSettingsPanel,
@@ -724,8 +725,11 @@ function Dashboard({ initialTab = "discover" }) {
         setSelectedGameId(null);
         setActiveTab("notifications");
         return;
-      case "Settings":
       case "Help":
+        setSelectedGameId(null);
+        setActiveTab("support");
+        return;
+      case "Settings":
       case "Report":
         setSelectedGameId(null);
         setActiveTab("account");
@@ -1389,6 +1393,7 @@ function Dashboard({ initialTab = "discover" }) {
               <button className="btn-secondary" onClick={() => setActiveTab("account-settings")}>Account settings</button>
               <button className="btn-secondary" onClick={() => setActiveTab("notifications")}>Notifications</button>
               <button className="btn-secondary" onClick={() => setActiveTab("account")}>Account & safety</button>
+              <button className="btn-secondary" onClick={() => setActiveTab("support")}>Customer support</button>
               <button className="btn-logout" onClick={handleLogout}>Log out</button>
             </div>
           </section>
@@ -1405,6 +1410,9 @@ function Dashboard({ initialTab = "discover" }) {
             onBack={() => setActiveTab("discover")}
             onSafetyChanged={refreshLists}
           />
+        )}
+        {!selectedGame && activeTab === "support" && !loading && (
+          <SupportPanel onBack={() => setActiveTab("discover")} />
         )}
         {!selectedGame && activeTab === "ratings" && !loading && (
           <RatingsPanel games={allGames} onBack={() => setActiveTab("discover")} />

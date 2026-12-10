@@ -16,6 +16,8 @@ class SubscriptionSerializer(serializers.ModelSerializer):
             'plan',
             'status',
             'amount_inr',
+            'razorpay_order_id',
+            'razorpay_payment_id',
             'start_date',
             'end_date',
             'is_active',
