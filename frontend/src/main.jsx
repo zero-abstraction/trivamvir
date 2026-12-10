@@ -5,6 +5,7 @@ import Splash from './pages/Splash/Splash';
 import Welcome from './pages/Welcome/Welcome';
 import Login from './pages/Login/Login';
 import LoginSuccess from './pages/LoginSuccess/LoginSuccess';
+import VerifyEmail from './pages/VerifyEmail/VerifyEmail';
 import Onboarding from './pages/Onboarding/Onboarding';
 import EditProfile from './pages/EditProfile/EditProfile';
 import Dashboard from './pages/Dashboard/Dashboard';
@@ -22,6 +23,8 @@ const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
   { path: "/auth", element: <Login /> },
   { path: "/login-success", element: <LoginSuccess /> },
+  { path: "/verify-email", element: <VerifyEmail /> },
+  { path: "/verify", element: <VerifyEmail /> },
   { path: "/onboarding", element: <Onboarding /> },
   { path: "/edit-profile", element: <EditProfile /> },
   { path: "/dashboard", element: <Dashboard /> },

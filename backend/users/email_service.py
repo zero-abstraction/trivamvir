@@ -1,6 +1,8 @@
 """Email verification token creation and delivery via Azure Communication Services."""
 
 from datetime import timedelta
+import hashlib
+import hmac
 from html import escape
 import logging
 import secrets
@@ -26,15 +28,37 @@ def build_verification_link(token: str, request=None) -> str:
     return f'/verify?{query}'
 
 
-def send_verification(to_email: str, token: str, request=None) -> bool:
-    """Send a verification email via Azure Communication Services (or Django mail fallback)."""
-    link = build_verification_link(token, request=request)
-    safe_link = escape(link, quote=True)
-    subject = 'Verify your email'
+def _verification_code_hash(user_id: int, email: str, code: str) -> str:
+    message = f'{user_id}:{email.lower()}:{code}'.encode()
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        message,
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def send_verification(to_email: str, code: str, request=None) -> bool:
+    """Send an email verification code via Azure Communication Services or Django mail."""
+    subject = 'Your Trivamvir email verification code'
+    expiry_minutes = getattr(settings, 'EMAIL_VERIFICATION_EXPIRY_MINUTES', 10)
+    text_body = (
+        f'Your Trivamvir email verification code is {code}.\n\n'
+        f'Enter this code to verify your email address and finish creating your account. '
+        f'The code expires in {expiry_minutes} minutes.\n\n'
+        'You requested this code while creating a Trivamvir account. If you did not '
+        'make this request, you can ignore this email; do not share the code with anyone.\n\n'
+        'If you do not see this message in your inbox, please check your spam or junk folder.'
+    )
     html_body = (
-        '<p>Welcome to Trivamvir! Click below to verify your email address:</p>'
-        f'<p><a href="{safe_link}">{safe_link}</a></p>'
-        '<p>If you did not create an account, you can ignore this email.</p>'
+        '<p>Hello,</p>'
+        '<p>You requested a verification code while creating a Trivamvir account.</p>'
+        f'<p>Your verification code is <strong>{escape(code)}</strong>.</p>'
+        f'<p>Enter this code to verify your email address and finish creating your account. '
+        f'The code expires in {expiry_minutes} minutes.</p>'
+        '<p>If you did not make this request, you can ignore this email. '
+        'For your security, do not share this code with anyone.</p>'
+        '<p>If you do not see this message in your inbox, please check your spam or junk folder.</p>'
+        '<p>Thank you,<br>The Trivamvir Team</p>'
     )
 
     acs_conn_str = getattr(settings, 'ACS_CONNECTION_STRING', '').strip()
@@ -50,6 +74,7 @@ def send_verification(to_email: str, token: str, request=None) -> bool:
             'content': {
                 'subject': subject,
                 'html': html_body,
+                'plainText': text_body,
             },
         }
         client.begin_send(message).result()
@@ -62,7 +87,7 @@ def send_verification(to_email: str, token: str, request=None) -> bool:
 
     send_mail(
         subject=subject,
-        message=f'Click to verify your email: {link}',
+        message=text_body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[to_email],
         html_message=html_body,
@@ -72,24 +97,26 @@ def send_verification(to_email: str, token: str, request=None) -> bool:
 
 
 def issue_and_send_verification(user, request=None) -> bool:
-    """Create a fresh expiring verification token in the DB and send the verification email."""
+    """Create a fresh expiring verification code and send it to the user's email."""
     now = timezone.now()
     EmailVerificationToken.objects.filter(
         user=user,
         used_at__isnull=True,
     ).update(used_at=now)
 
-    expiry_hours = getattr(settings, 'EMAIL_VERIFICATION_EXPIRY_HOURS', 24)
+    expiry_minutes = getattr(settings, 'EMAIL_VERIFICATION_EXPIRY_MINUTES', 10)
     token = secrets.token_urlsafe(32)
+    code = f'{secrets.randbelow(1_000_000):06d}'
     EmailVerificationToken.objects.create(
         user=user,
         email=user.email,
         token=token,
-        expires_at=now + timedelta(hours=expiry_hours),
+        verification_code_hash=_verification_code_hash(user.id, user.email, code),
+        expires_at=now + timedelta(minutes=expiry_minutes),
     )
 
     try:
-        return send_verification(user.email, token, request=request)
+        return send_verification(user.email, code, request=request)
     except Exception:
         logger.exception('Failed to send verification email to user_id=%s', user.id)
         return False

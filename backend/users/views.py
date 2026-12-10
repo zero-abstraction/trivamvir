@@ -1,3 +1,6 @@
+import hmac
+import re
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
@@ -6,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .email_service import issue_and_send_verification
+from .email_service import _verification_code_hash, issue_and_send_verification
 from .models import EmailVerificationToken, User
 from .serializers import (
     UserLoginSerializer,
@@ -37,16 +40,17 @@ class RegisterView(APIView):
 
         if serializer.is_valid():
             user = serializer.save()
-            token, _ = Token.objects.get_or_create(user=user)
             email_sent = issue_and_send_verification(user, request=request)
 
             return Response(
                 {
-                    'message': 'Account created',
-                    'token': token.key,
-                    'needs_onboarding': needs_onboarding(user),
+                    'message': (
+                        'Account created. Enter the verification code sent to your email.'
+                        if email_sent
+                        else 'Account created, but we could not send a verification code. Request another code to continue.'
+                    ),
+                    'email': user.email,
                     'verification_email_sent': email_sent,
-                    'user': UserProfileSerializer(user).data,
                 },
                 status=status.HTTP_201_CREATED,
             )
@@ -157,10 +161,73 @@ class VerifyEmailView(APIView):
             status=status.HTTP_200_OK,
         )
 
+    def _verify_code(self, email, raw_code):
+        email = (email or '').strip().lower()
+        code = str(raw_code or '').strip()
+        if not email or not re.fullmatch(r'\d{6}', code):
+            return Response(
+                {'error': 'Enter the email address and 6-digit verification code.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            token_obj = (
+                EmailVerificationToken.objects.select_for_update()
+                .select_related('user')
+                .filter(
+                    email__iexact=email,
+                    user__email__iexact=email,
+                    used_at__isnull=True,
+                    verification_code_hash__gt='',
+                )
+                .order_by('-created_at')
+                .first()
+            )
+            if not token_obj:
+                return Response(
+                    {'error': 'Invalid or expired verification code.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if token_obj.is_expired:
+                return Response(
+                    {'error': 'Verification code has expired. Please request a new one.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            expected_hash = _verification_code_hash(token_obj.user_id, email, code)
+            if not hmac.compare_digest(token_obj.verification_code_hash, expected_hash):
+                return Response(
+                    {'error': 'Invalid or expired verification code.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            token_obj.used_at = timezone.now()
+            token_obj.save(update_fields=['used_at'])
+            user = token_obj.user
+            user.is_email_verified = True
+            user.save(update_fields=['is_email_verified'])
+            auth_token, _ = Token.objects.get_or_create(user=user)
+
+        return Response(
+            {
+                'message': 'Email verified successfully.',
+                'is_email_verified': True,
+                'email': user.email,
+                'token': auth_token.key,
+                'needs_onboarding': needs_onboarding(user),
+            },
+            status=status.HTTP_200_OK,
+        )
+
     def get(self, request):
         return self._verify(request.query_params.get('token'))
 
     def post(self, request):
+        if 'code' in request.data or 'email' in request.data:
+            return self._verify_code(
+                request.data.get('email'),
+                request.data.get('code'),
+            )
         return self._verify(request.data.get('token'))
 
 
@@ -191,7 +258,7 @@ class ResendVerificationView(APIView):
                 )
             return Response(
                 {
-                    'message': f'Verification link sent to {request.user.email}.',
+                    'message': f'Verification code sent to {request.user.email}.',
                     'verification_email_sent': True,
                 },
                 status=status.HTTP_200_OK,
@@ -205,13 +272,14 @@ class ResendVerificationView(APIView):
             )
 
         user = User.objects.filter(email__iexact=email, is_active=True).first()
+        email_sent = False
         if user and not user.is_email_verified:
-            issue_and_send_verification(user, request=request)
+            email_sent = issue_and_send_verification(user, request=request)
 
         return Response(
             {
-                'message': 'If an unverified account matches that email, a verification link has been sent.',
-                'verification_email_sent': True,
+                'message': 'If an unverified account matches that email, a verification code has been sent.',
+                'verification_email_sent': email_sent,
             },
             status=status.HTTP_200_OK,
         )

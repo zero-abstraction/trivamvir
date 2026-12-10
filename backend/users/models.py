@@ -67,6 +67,7 @@ class EmailVerificationToken(models.Model):
     )
     email = models.EmailField(max_length=255)
     token = models.CharField(max_length=128, unique=True, db_index=True)
+    verification_code_hash = models.CharField(max_length=64, blank=True, default='')
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

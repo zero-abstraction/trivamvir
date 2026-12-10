@@ -63,6 +63,11 @@ class UserLoginSerializer(serializers.Serializer):
                 "This account is inactive."
             )
 
+        if not user.is_email_verified:
+            raise serializers.ValidationError(
+                "Verify your email address before signing in."
+            )
+
         attrs['user'] = user
 
         return attrs
@@ -81,6 +86,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'last_name',
             'phone_number',
             'is_verified',
+            'is_email_verified',
             'is_staff',
             'is_superuser',
             'date_joined'
@@ -90,6 +96,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id',
             'email',
             'is_verified',
+            'is_email_verified',
             'is_staff',
             'is_superuser',
             'date_joined'

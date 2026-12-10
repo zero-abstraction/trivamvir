@@ -74,10 +74,12 @@ function Login() {
           auth: false,
           body: payload,
         });
-        saveSession(data.token);
-        navigate("/login-success", {
+        navigate("/verify-email", {
           replace: true,
-          state: { needsOnboarding: Boolean(data.needs_onboarding) },
+          state: {
+            email: data.email || payload.email,
+            verificationEmailSent: data.verification_email_sent,
+          },
         });
       } else {
         // Login flow: identifier can be phone number or email

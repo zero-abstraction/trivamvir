@@ -5,6 +5,17 @@
 The frontend expects the Django backend at `http://127.0.0.1:8000` by default.
 Run the backend and frontend on the same computer with `run-all.bat`.
 
+## Email verification
+
+New accounts are verified with a 6-digit code sent through Azure Communication
+Services Email. Configure `ACS_CONNECTION_STRING` and `ACS_SENDER_ADDRESS` in
+the backend environment, using a sender address on a verified ACS domain with its SPF/DKIM domain
+authentication configured for reliable deliverability.
+`EMAIL_VERIFICATION_EXPIRY_MINUTES` controls the code lifetime (10 minutes by
+default). If ACS is not configured, Django's configured email backend is used.
+The verification screen also offers code resend; users should check their spam
+or junk folder if the message is missing.
+
 ## Sharing or deploying
 
 Zipping the project shares its source code; it does not make the backend
