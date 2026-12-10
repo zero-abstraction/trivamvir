@@ -37,6 +37,7 @@ urlpatterns = [
     path('api/bookings/', include('bookings.urls')),
     path('api/chat/', include('chat.urls')),
     path('api/support/', include('support.urls')),
+    path('api/verification/', include('verification.urls')),
 ]
 
 if (settings.FRONTEND_DIST_DIR / 'index.html').is_file():
