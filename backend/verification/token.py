@@ -3,7 +3,7 @@ from django.core import signing
 def generate_token(user):
     return signing.dumps(
         {"user_id": user.pk},
-        salt = "email-verification"
+        salt="email-verification"
     )
 
 def verify_token(token):
@@ -15,6 +15,5 @@ def verify_token(token):
         )
         return data["user_id"]
 
-    except signing.BadSignature:
+    except (signing.BadSignature, TypeError, ValueError):
         return None
-
