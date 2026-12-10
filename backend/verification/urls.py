@@ -1,7 +1,6 @@
-
 from django.urls import path
-from .views import MyVerificationView
+from . import views
 
 urlpatterns = [
-    path('me/', MyVerificationView.as_view(), name='my-verification'),
+    path("verify/", views.verify_email, name="verify_email"),
 ]
