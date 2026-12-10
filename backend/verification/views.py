@@ -1,33 +1,53 @@
 
-from rest_framework import generics, status
-from rest_framework.permissions import IsAuthenticated
+from django.contrib.auth import get_user_model
+from rest_framework.decorators import api_view
 from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
 
-from .models import UserVerification
-from .serializers import UserVerificationSerializer
+from .token import verify_token
+
+User = get_user_model()
 
 
-class MyVerificationView(generics.RetrieveUpdateAPIView):
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def verify_email(request):
+    token = request.data.get("token")
 
-    serializer_class = UserVerificationSerializer
-    permission_classes = [IsAuthenticated]
-
-    def get_object(self):
-        verification, created = UserVerification.objects.get_or_create(
-            user=self.request.user
+    if not token:
+        return Response(
+            {"error": "Missing verification token."},
+            status=status.HTTP_400_BAD_REQUEST
         )
 
-        return verification
+    user_id = verify_token(token)
 
-    def patch(self, request, *args, **kwargs):
-        verification = self.get_object()
-        phone_number = request.data.get('phone_number')
-        if phone_number is not None:
-            verification.phone_number = str(phone_number).strip()[:15]
-        if request.data.get('submit_identity') or request.data.get('identity_document_submitted'):
-            verification.identity_document_submitted = True
-            verification.selfie_submitted = bool(request.data.get('selfie_submitted', True))
-            if verification.identity_status == 'not_started':
-                verification.identity_status = 'pending'
-        verification.save()
-        return Response(UserVerificationSerializer(verification).data, status=status.HTTP_200_OK)
+    if user_id is None:
+        return Response(
+            {"error": "Invalid or expired verification link."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    try:
+        user = User.objects.get(pk=user_id)
+    except User.DoesNotExist:
+        return Response(
+            {"error": "User not found."},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    if user.is_active:
+        return Response(
+            {"message": "Email already verified."},
+            status=status.HTTP_200_OK
+        )
+
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+
+    return Response(
+        {"message": "Email successfully verified!"},
+        status=status.HTTP_200_OK
+    )
