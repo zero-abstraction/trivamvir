@@ -16,6 +16,26 @@ default). If ACS is not configured, Django's configured email backend is used.
 The verification screen also offers code resend; users should check their spam
 or junk folder if the message is missing.
 
+### Configure ACS on the production VM
+
+The Docker Compose `web` service already receives the root `.env` file. On the
+VM, edit that file and set `ACS_CONNECTION_STRING` to the ACS connection string
+and `ACS_SENDER_ADDRESS` to a sender address configured for your ACS Email
+resource. Keep the connection string private and do not commit it to the
+repository. Restrict access to the file (for example, `chmod 600 .env`), then
+rebuild and restart the backend container from the project directory:
+
+```sh
+docker compose --env-file .env up -d --build web
+docker compose ps
+docker compose logs --tail=100 web
+```
+
+After the web service is healthy, create a test account and confirm that the
+verification code arrives. If sending fails, check the `web` logs and confirm
+that the sender address belongs to the ACS Email resource and its domain is
+verified.
+
 ## Sharing or deploying
 
 Zipping the project shares its source code; it does not make the backend

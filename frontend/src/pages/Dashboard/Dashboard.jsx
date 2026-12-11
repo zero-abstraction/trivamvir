@@ -36,6 +36,8 @@ import {
 } from "./DashboardExtraPanels";
 import "./index.css";
 
+const PREMIUM_FEATURE_ENABLED = false;
+
 const APP_SCREEN_GROUPS = [
   {
     group: "Main tabs",
@@ -66,7 +68,6 @@ const APP_SCREEN_GROUPS = [
       { key: "AccountSettings", label: "Account settings" },
       { key: "EditSports", label: "Sports & skill" },
       { key: "Verification", label: "Verification" },
-      { key: "Premium", label: "Premium" },
       { key: "Help", label: "Help & support" },
       { key: "Report", label: "Report & block" },
     ],
@@ -147,7 +148,9 @@ function Dashboard({ initialTab = "discover" }) {
   const [pinError, setPinError] = useState("");
   const [createFieldErrors, setCreateFieldErrors] = useState({});
   const [joiningGameId, setJoiningGameId] = useState(null);
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const [activeTab, setActiveTab] = useState(
+    initialTab === "premium" ? "discover" : initialTab
+  );
   const [selectedGameId, setSelectedGameId] = useState(null);
   const [chatGameId, setChatGameId] = useState("");
   const [chatResetTick, setChatResetTick] = useState(0);
@@ -742,10 +745,6 @@ function Dashboard({ initialTab = "discover" }) {
         setSelectedGameId(null);
         setActiveTab("verification");
         return;
-      case "Premium":
-        setSelectedGameId(null);
-        setActiveTab("premium");
-        return;
       default:
         setSelectedGameId(null);
         setActiveTab("discover");
@@ -1059,15 +1058,10 @@ function Dashboard({ initialTab = "discover" }) {
                 </div>
               </section>
             ) : (
-              <button
-                type="button"
-                className="premium-filter-upsell"
-                onClick={() => setActiveTab("premium")}
-              >
+              <div className="premium-filter-upsell" aria-disabled="true">
                 <span>✨</span>
-                <span><strong>Want smarter game discovery?</strong><small>Unlock skill, time, distance, sport and group filters with Plus.</small></span>
-                <span aria-hidden="true">→</span>
-              </button>
+                <span><strong>Plus discovery is coming soon</strong><small>Advanced game filters will be available in a future update.</small></span>
+              </div>
             )}
 
             <div className={`discover-dimmable ${isSearchActive && !searchQuery.trim() ? "dimmed" : ""}`}>
@@ -1440,7 +1434,7 @@ function Dashboard({ initialTab = "discover" }) {
         {!selectedGame && activeTab === "verification" && !loading && (
           <VerificationPanel onBack={() => setActiveTab("discover")} />
         )}
-        {!selectedGame && activeTab === "premium" && !loading && (
+        {PREMIUM_FEATURE_ENABLED && !selectedGame && activeTab === "premium" && !loading && (
           <PremiumPanel
             onBack={() => setActiveTab("discover")}
             profile={profile}
@@ -1733,16 +1727,9 @@ function Dashboard({ initialTab = "discover" }) {
                   Repeat weekly
                 </label>
                 {!isPlus && (
-                  <button
-                    type="button"
-                    className="premium-inline-link"
-                    onClick={() => {
-                      setShowCreateModal(false);
-                      setActiveTab("premium");
-                    }}
-                  >
-                    Unlock recurring games with Plus
-                  </button>
+                  <span className="premium-inline-link" aria-disabled="true">
+                    Plus recurring schedules are coming in a future update.
+                  </span>
                 )}
               </div>
               {newGame.repeat_weekly && isPlus && (

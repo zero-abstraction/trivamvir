@@ -14,6 +14,26 @@ from django.core.exceptions import ImproperlyConfigured
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+def _load_dotenv_file(env_path: Path) -> None:
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding='utf-8').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+            value = value[1:-1]
+        if key:
+            os.environ.setdefault(key, value)
+
+
+_load_dotenv_file(BASE_DIR.parent / '.env')
+_load_dotenv_file(BASE_DIR / '.env')
+
 RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == 'test'
 RUNNING_COLLECTSTATIC = len(sys.argv) > 1 and sys.argv[1] == 'collectstatic'
 
@@ -327,7 +347,10 @@ EMAIL_BACKEND = os.environ.get(
 
 # Azure Communication Services (Email Verification)
 ACS_CONNECTION_STRING = os.environ.get('ACS_CONNECTION_STRING', '').strip()
-ACS_SENDER_ADDRESS = os.environ.get('ACS_SENDER_ADDRESS', '').strip()
+ACS_SENDER_ADDRESS = (
+    os.environ.get('ACS_SENDER_ADDRESS', '').strip()
+    or 'DoNotReply@5d39300f-a060-4a49-b446-86add1842b63.azurecomm.net'
+)
 FRONTEND_APP_URL = os.environ.get('FRONTEND_APP_URL', '').strip().rstrip('/')
 EMAIL_VERIFICATION_EXPIRY_MINUTES = int(
     os.environ.get('EMAIL_VERIFICATION_EXPIRY_MINUTES', '10')
