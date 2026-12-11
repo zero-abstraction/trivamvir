@@ -401,7 +401,7 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 USE_X_FORWARDED_HOST = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
-REFERRER_POLICY = 'strict-origin-when-cross-origin'
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
 
 ALLOW_HTTP = os.environ.get('DJANGO_ALLOW_HTTP', '').strip().lower() in ('1', 'true', 'yes')
 if not DEBUG and not RUNNING_TESTS and not ALLOW_HTTP:
