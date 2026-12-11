@@ -5,10 +5,17 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
 if [[ -f "$ROOT_DIR/.env" ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "$ROOT_DIR/.env"
-  set +a
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+    key="${line%%=*}"
+    val="${line#*=}"
+    key="$(printf '%s' "$key" | tr -d '[:space:]')"
+    if [[ "$val" =~ ^\".*\"$ || "$val" =~ ^\'.*\'$ ]]; then
+      val="${val:1:${#val}-2}"
+    fi
+    [[ -n "$key" ]] && export "$key=$val"
+  done < "$ROOT_DIR/.env"
 fi
 
 BACKUP_DIR="${BACKUP_DIR:-$ROOT_DIR/backups}"
@@ -33,7 +40,7 @@ if [[ -n "${DATABASE_URL:-}" && "$DATABASE_URL" != *"@db:"* ]]; then
   pg_dump --no-owner --no-privileges "$DATABASE_URL" | gzip -c > "$TMP_FILE"
 else
   cd "$ROOT_DIR"
-  docker compose exec -T db pg_dump -U "$PG_USER" -d "$PG_DB" --no-owner --no-privileges | gzip -c > "$TMP_FILE"
+  docker compose --env-file "$ROOT_DIR/.env" exec -T db pg_dump -U "$PG_USER" -d "$PG_DB" --no-owner --no-privileges | gzip -c > "$TMP_FILE"
 fi
 
 if [[ ! -s "$TMP_FILE" ]]; then
