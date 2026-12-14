@@ -168,6 +168,8 @@ class SuperuserAdminTests(TestCase):
         index_resp = self.client.get('/admin/')
         self.assertEqual(index_resp.status_code, 200)
         self.assertContains(index_resp, 'Trivamvir Superuser Admin')
+        self.assertContains(index_resp, 'trivamvir_admin.css')
+        self.assertContains(index_resp, 'Superuser Only')
         self.assertContains(index_resp, 'Game chat messages')
         self.assertContains(index_resp, 'Venue courts')
         self.assertContains(index_resp, 'Organizer announcements')

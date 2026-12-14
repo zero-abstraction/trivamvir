@@ -129,10 +129,14 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'config.urls'
 
+TEMPLATE_DIRS = [BASE_DIR / 'templates']
+if FRONTEND_DIST_DIR.is_dir():
+    TEMPLATE_DIRS.append(FRONTEND_DIST_DIR)
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [FRONTEND_DIST_DIR] if FRONTEND_DIST_DIR.is_dir() else [],
+        'DIRS': TEMPLATE_DIRS,
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -313,6 +317,7 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATIC_ROOT.mkdir(parents=True, exist_ok=True)
+STATICFILES_DIRS = [BASE_DIR / 'static']
 
 if FRONTEND_DIST_DIR.is_dir():
     WHITENOISE_ROOT = FRONTEND_DIST_DIR
