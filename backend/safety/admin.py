@@ -20,11 +20,12 @@ class UserReportAdmin(admin.ModelAdmin):
         'reported_user__username',
         'description',
     )
-    readonly_fields = ('reporter', 'reported_user', 'reason', 'description', 'created_at', 'updated_at')
+    readonly_fields = ('created_at', 'updated_at')
     ordering = ('-created_at',)
 
 
 @admin.register(SafetyIncident)
 class SafetyIncidentAdmin(admin.ModelAdmin):
-    list_display = ('reported_by', 'incident_type', 'status', 'created_at')
-    list_filter = ('incident_type', 'status')
+    list_display = ('id', 'reported_by', 'game', 'incident_type', 'status', 'created_at')
+    list_filter = ('incident_type', 'status', 'created_at')
+    search_fields = ('reported_by__email', 'reported_by__username', 'incident_type', 'description')

@@ -15,6 +15,10 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == 'test'
+RUNNING_COLLECTSTATIC = len(sys.argv) > 1 and sys.argv[1] == 'collectstatic'
+
+
 def _load_dotenv_file(env_path: Path) -> None:
     if not env_path.is_file():
         return
@@ -31,11 +35,9 @@ def _load_dotenv_file(env_path: Path) -> None:
             os.environ.setdefault(key, value)
 
 
-_load_dotenv_file(BASE_DIR.parent / '.env')
-_load_dotenv_file(BASE_DIR / '.env')
-
-RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == 'test'
-RUNNING_COLLECTSTATIC = len(sys.argv) > 1 and sys.argv[1] == 'collectstatic'
+if not RUNNING_TESTS:
+    _load_dotenv_file(BASE_DIR.parent / '.env')
+    _load_dotenv_file(BASE_DIR / '.env')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get(
@@ -85,7 +87,7 @@ FRONTEND_DIST_DIR = BASE_DIR / 'frontend_dist'
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'config.apps.SuperuserAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',

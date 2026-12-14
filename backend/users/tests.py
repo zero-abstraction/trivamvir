@@ -92,3 +92,131 @@ class EmailVerificationTests(TestCase):
         self.assertIn('spam or junk folder', sent.body)
         self.assertIn('012345', sent.alternatives[0][0])
         self.assertIn('spam or junk folder', sent.alternatives[0][0])
+
+
+class SuperuserAdminTests(TestCase):
+    def setUp(self):
+        self.regular_user = User.objects.create_user(
+            email='regular@example.com',
+            username='regularuser',
+            password='Password123!',
+        )
+        self.staff_user = User.objects.create_user(
+            email='staffonly@example.com',
+            username='staffonly',
+            password='Password123!',
+            is_staff=True,
+            is_superuser=False,
+        )
+        self.superuser = User.objects.create_superuser(
+            email='testadmin@trivamvir.local',
+            username='testadmin',
+            password='TestAdmin#2026',
+        )
+
+    def test_admin_without_trailing_slash_redirects_to_admin(self):
+        resp = self.client.get('/admin', follow=False)
+        self.assertEqual(resp.status_code, 301)
+        self.assertEqual(resp['Location'], '/admin/')
+
+    def test_only_superusers_can_login_or_access_admin(self):
+        # Regular user rejected at /admin/login/
+        resp_regular = self.client.post(
+            '/admin/login/',
+            {'username': 'regular@example.com', 'password': 'Password123!', 'next': '/admin/'},
+        )
+        self.assertEqual(resp_regular.status_code, 200)
+        self.assertContains(resp_regular, 'Only Django superusers can access the admin panel.')
+
+        # Non-superuser staff user ALSO rejected at /admin/login/ and /admin/
+        resp_staff = self.client.post(
+            '/admin/login/',
+            {'username': 'staffonly@example.com', 'password': 'Password123!', 'next': '/admin/'},
+        )
+        self.assertEqual(resp_staff.status_code, 200)
+        self.assertContains(resp_staff, 'Only Django superusers can access the admin panel.')
+
+        self.client.force_login(self.staff_user)
+        staff_index = self.client.get('/admin/')
+        self.assertEqual(staff_index.status_code, 302)
+        self.assertIn('/admin/login/', staff_index['Location'])
+
+    def test_all_database_tables_registered_for_superuser(self):
+        from django.apps import apps
+        from django.contrib import admin
+        from rest_framework.authtoken.models import Token
+
+        registered = set(admin.site._registry.keys())
+        unregistered = [
+            f'{m._meta.app_label}.{m.__name__}'
+            for m in apps.get_models()
+            if not m._meta.auto_created and m not in registered and m is not Token
+        ]
+        self.assertEqual(unregistered, [])
+
+    def test_superuser_login_session_and_full_crud_search(self):
+        from sports.models import Sport
+
+        login_resp = self.client.post(
+            '/admin/login/',
+            {'username': 'testadmin@trivamvir.local', 'password': 'TestAdmin#2026', 'next': '/admin/'},
+        )
+        self.assertEqual(login_resp.status_code, 302)
+        self.assertEqual(login_resp['Location'], '/admin/')
+
+        # Session must persist across requests (EmailOrPhoneBackend.get_user)
+        index_resp = self.client.get('/admin/')
+        self.assertEqual(index_resp.status_code, 200)
+        self.assertContains(index_resp, 'Trivamvir Superuser Admin')
+        self.assertContains(index_resp, 'Game chat messages')
+        self.assertContains(index_resp, 'Venue courts')
+        self.assertContains(index_resp, 'Organizer announcements')
+
+        # Add record via /admin/
+        add_resp = self.client.post(
+            '/admin/sports/sport/add/',
+            {'name': 'Ultimate Frisbee', 'is_active': 'on'},
+        )
+        self.assertEqual(add_resp.status_code, 302)
+        sport = Sport.objects.get(name='Ultimate Frisbee')
+
+        # Search record via /admin/
+        search_resp = self.client.get('/admin/sports/sport/?q=Ultimate+Frisbee')
+        self.assertEqual(search_resp.status_code, 200)
+        self.assertContains(search_resp, 'Ultimate Frisbee')
+
+        # Modify record via /admin/
+        change_resp = self.client.post(
+            f'/admin/sports/sport/{sport.pk}/change/',
+            {'name': 'Ultimate Frisbee Pro', 'is_active': 'on'},
+        )
+        self.assertEqual(change_resp.status_code, 302)
+        sport.refresh_from_db()
+        self.assertEqual(sport.name, 'Ultimate Frisbee Pro')
+
+        # Delete record via /admin/
+        del_resp = self.client.post(
+            f'/admin/sports/sport/{sport.pk}/delete/',
+            {'post': 'yes'},
+        )
+        self.assertEqual(del_resp.status_code, 302)
+        self.assertFalse(Sport.objects.filter(pk=sport.pk).exists())
+
+        # SupportTicket and UserReport add forms should not block user/reporter fields
+        support_add = self.client.post(
+            '/admin/support/supportticket/add/',
+            {'user': self.regular_user.pk, 'subject': 'Admin Test', 'message': 'Created in admin', 'status': 'open'},
+        )
+        self.assertEqual(support_add.status_code, 302)
+
+        report_add = self.client.post(
+            '/admin/safety/userreport/add/',
+            {
+                'reporter': self.regular_user.pk,
+                'reported_user': self.staff_user.pk,
+                'reason': 'spam',
+                'description': 'Admin report test',
+                'status': 'pending',
+            },
+        )
+        self.assertEqual(report_add.status_code, 302)

@@ -43,7 +43,7 @@ urlpatterns = [
 if (settings.FRONTEND_DIST_DIR / 'index.html').is_file():
     urlpatterns.append(
         re_path(
-            r'^(?!api/|admin/|static/|ws/).*$',
+            r'^(?!api(?:/|$)|admin(?:/|$)|static(?:/|$)|ws(?:/|$)).*$',
             TemplateView.as_view(template_name='index.html'),
             name='spa-fallback',
         )

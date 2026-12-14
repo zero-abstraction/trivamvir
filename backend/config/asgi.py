@@ -21,7 +21,7 @@ from chat.routing import websocket_urlpatterns  # noqa: E402
 ws_router = TokenAuthMiddlewareStack(URLRouter(websocket_urlpatterns))
 
 extra_origins = list(getattr(settings, 'CORS_ALLOWED_ORIGINS', []))
-if extra_origins:
+if extra_origins and not getattr(settings, 'RUNNING_TESTS', False):
     allowed_origins = [
         *extra_origins,
         *(

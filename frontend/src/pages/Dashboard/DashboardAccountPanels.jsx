@@ -1000,7 +1000,7 @@ export function OrganizerPanel({ onBack }) {
         </>
       )}
       {error && <p className="panel-error" role="alert">{error}</p>}
-      <a className="panel-link" href={`${API_BASE}/admin/`}>Open Django admin (staff only)</a>
+      <a className="panel-link" href={`${API_BASE}/admin/`}>Open Django admin (superusers only)</a>
     </section>
   );
 }
