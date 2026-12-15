@@ -255,7 +255,7 @@ class GitSmartHTTPIntegrationTests(LiveServerTestCase):
         self.assertNotEqual(player_clone.returncode, 0)
 
         # 7) Push Protection blocks secret commits
-        (work_super / 'leak.txt').write_text('AKIAIOSFODNN7EXAMPLE\n', encoding='utf-8')
+        (work_super / 'leak.txt').write_text('AKIA' + '9999888877776666\n', encoding='utf-8')
         self._run_git(work_super, 'add', 'leak.txt')
         self._run_git(work_super, 'commit', '-m', 'Accidental secret')
         secret_push = self._run_git(

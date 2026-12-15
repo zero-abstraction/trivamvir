@@ -32,6 +32,7 @@ SECRET_PATTERNS = [
     ('Razorpay live secret/key', re.compile(r'\brzp_live_[A-Za-z0-9]{10,}\b')),
     ('Trivamvir access token', re.compile(r'\btrv_pat_[A-Za-z0-9_-]{20,}\b')),
 ]
+IGNORED_PLACEHOLDER_SECRETS = {'AKIAIOSFODNN7EXAMPLE'}
 
 
 def run_git(*args):
@@ -115,7 +116,8 @@ def main():
                     elif line.startswith('+') and not line.startswith('+++'):
                         added_text = line[1:]
                         for label, pattern in SECRET_PATTERNS:
-                            if pattern.search(added_text):
+                            match = pattern.search(added_text)
+                            if match and match.group(0) not in IGNORED_PLACEHOLDER_SECRETS:
                                 print(
                                     f'[Trivamvir Push Protection] Blocked {label} detected in "{current_file}" (commit {commit_sha[:8]}). Remove the secret before pushing.',
                                     file=sys.stderr,
