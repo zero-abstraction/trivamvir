@@ -60,6 +60,10 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* App Phone Frame Container */
+#root {
+  width: 100%;
+}
+
 .app-viewport {
   width: 100%;
   max-width: 430px;

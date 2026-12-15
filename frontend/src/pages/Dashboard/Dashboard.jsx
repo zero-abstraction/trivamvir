@@ -24,8 +24,11 @@ import {
 } from "./DashboardPanels";
 import {
   AccountPanel,
+  AdminPanel,
   NotificationsPanel,
+  OrganizerPanel,
   SupportPanel,
+  VenueOwnerPanel,
 } from "./DashboardAccountPanels";
 import {
   AccountSettingsPanel,
@@ -70,6 +73,13 @@ const APP_SCREEN_GROUPS = [
       { key: "Verification", label: "Verification" },
       { key: "Help", label: "Help & support" },
       { key: "Report", label: "Report & block" },
+    ],
+  },
+  {
+    group: "Portals",
+    items: [
+      { key: "VenueDashboard", label: "Venue dashboard" },
+      { key: "OrganizerDashboard", label: "Organizer dashboard" },
     ],
   },
 ];
@@ -744,6 +754,18 @@ function Dashboard({ initialTab = "discover" }) {
       case "Verification":
         setSelectedGameId(null);
         setActiveTab("verification");
+        return;
+      case "VenueDashboard":
+        setSelectedGameId(null);
+        setActiveTab("venue-dashboard");
+        return;
+      case "OrganizerDashboard":
+        setSelectedGameId(null);
+        setActiveTab("organizer-dashboard");
+        return;
+      case "AdminDashboard":
+        setSelectedGameId(null);
+        setActiveTab("admin");
         return;
       default:
         setSelectedGameId(null);
@@ -1434,6 +1456,15 @@ function Dashboard({ initialTab = "discover" }) {
         {!selectedGame && activeTab === "verification" && !loading && (
           <VerificationPanel onBack={() => setActiveTab("discover")} />
         )}
+        {!selectedGame && activeTab === "venue-dashboard" && !loading && (
+          <VenueOwnerPanel onBack={() => setActiveTab("discover")} />
+        )}
+        {!selectedGame && activeTab === "organizer-dashboard" && !loading && (
+          <OrganizerPanel onBack={() => setActiveTab("discover")} />
+        )}
+        {!selectedGame && activeTab === "admin" && !loading && user?.is_staff && (
+          <AdminPanel onBack={() => setActiveTab("discover")} />
+        )}
         {PREMIUM_FEATURE_ENABLED && !selectedGame && activeTab === "premium" && !loading && (
           <PremiumPanel
             onBack={() => setActiveTab("discover")}
@@ -1538,21 +1569,26 @@ function Dashboard({ initialTab = "discover" }) {
               </div>
             </div>
             <div className="drawer-body">
-              {APP_SCREEN_GROUPS.map((section) => (
-                <div key={section.group} className="drawer-group">
-                  <div className="drawer-group-title">{section.group}</div>
-                  {section.items.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      className="drawer-item"
-                      onClick={() => handleScreenSelect(item.key)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              ))}
+              {APP_SCREEN_GROUPS.map((section) => {
+                const items = section.group === "Portals" && user?.is_staff
+                  ? [...section.items, { key: "AdminDashboard", label: "Admin dashboard" }]
+                  : section.items;
+                return (
+                  <div key={section.group} className="drawer-group">
+                    <div className="drawer-group-title">{section.group}</div>
+                    {items.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className="drawer-item"
+                        onClick={() => handleScreenSelect(item.key)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           </aside>
         </div>

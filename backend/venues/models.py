@@ -56,7 +56,18 @@ class Venue(models.Model):
     accepts_direct_bookings = models.BooleanField(default=False)
 
     # Platform approval
+    APPROVAL_STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
+    ]
     is_approved = models.BooleanField(default=False)
+    approval_status = models.CharField(
+        max_length=20,
+        choices=APPROVAL_STATUS_CHOICES,
+        default='pending',
+    )
+    rejection_reason = models.TextField(blank=True, default='')
 
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
@@ -84,6 +95,12 @@ class Venue(models.Model):
                 )
 
     def save(self, *args, **kwargs):
+        if self.is_approved and self.approval_status == 'pending':
+            self.approval_status = 'approved'
+        elif self.approval_status == 'approved' and not self.is_approved:
+            self.is_approved = True
+        elif self.approval_status == 'rejected':
+            self.is_approved = False
         super().save(*args, **kwargs)
         self.sync_postgis_location()
 

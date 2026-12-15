@@ -1,11 +1,12 @@
 
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import generics, status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -23,13 +24,29 @@ from .serializers import (
 )
 
 
+def _notify_admins_of_organizer_application(profile, is_resubmission=False):
+    User = get_user_model()
+    admins = User.objects.filter(is_staff=True, is_active=True)
+    action_label = 'Resubmitted' if is_resubmission else 'New'
+    Notification.objects.bulk_create([
+        Notification(
+            recipient=admin,
+            title=f'{action_label} organizer application: {profile.organization_name}',
+            message=f'@{profile.user.username} submitted "{profile.organization_name}" for admin confirmation.',
+            notification_type='system',
+        )
+        for admin in admins
+    ])
+
+
 class OrganizerRegistrationView(generics.CreateAPIView):
 
     serializer_class = OrganizerProfileSerializer
     permission_classes = [IsAuthenticated]
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        profile = serializer.save(user=self.request.user)
+        _notify_admins_of_organizer_application(profile)
 
 
 class MyOrganizerProfileView(generics.RetrieveUpdateAPIView):
@@ -42,6 +59,14 @@ class MyOrganizerProfileView(generics.RetrieveUpdateAPIView):
             OrganizerProfile,
             user=self.request.user,
         )
+
+    def perform_update(self, serializer):
+        resubmit = bool(self.request.data.get('resubmit')) or serializer.instance.status == 'rejected'
+        if resubmit:
+            profile = serializer.save(status='pending', rejection_reason='')
+            _notify_admins_of_organizer_application(profile, is_resubmission=True)
+        else:
+            serializer.save()
 
 
 def _get_organizer_portal(user):
@@ -132,6 +157,7 @@ class OrganizerPortalStateView(APIView):
             contact_number=request.data.get('contact_number', ''),
         )
         _, state = _get_organizer_portal(request.user)
+        _notify_admins_of_organizer_application(profile)
         return Response(
             {
                 'registered': True,
@@ -279,3 +305,68 @@ class OrganizerPortalMessageView(APIView):
             recipient_count=len(recipient_ids),
         )
         return Response(OrganizerAnnouncementSerializer(announcement).data, status=status.HTTP_201_CREATED)
+
+
+class StaffOrganizerApplicationListView(generics.ListAPIView):
+    serializer_class = OrganizerProfileSerializer
+    permission_classes = [IsAdminUser]
+
+    def get_queryset(self):
+        qs = OrganizerProfile.objects.select_related('user').order_by('-created_at')
+        status_filter = self.request.query_params.get('status')
+        if status_filter in ('pending', 'approved', 'rejected', 'suspended'):
+            qs = qs.filter(status=status_filter)
+        return qs
+
+
+class StaffOrganizerDecisionView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, pk):
+        profile = get_object_or_404(OrganizerProfile, pk=pk)
+        decision = str(request.data.get('decision', '')).strip().lower()
+        reason = str(request.data.get('reason', '')).strip()
+
+        if decision == 'approve':
+            profile.status = 'approved'
+            profile.rejection_reason = ''
+            profile.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+            Notification.objects.create(
+                recipient=profile.user,
+                title=f'Organizer application approved: {profile.organization_name}',
+                message=f'Your organizer application for "{profile.organization_name}" has been confirmed by an administrator.',
+                notification_type='system',
+            )
+        elif decision == 'reject':
+            profile.status = 'rejected'
+            profile.rejection_reason = reason
+            profile.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+            Notification.objects.create(
+                recipient=profile.user,
+                title=f'Organizer application rejected: {profile.organization_name}',
+                message=(
+                    f'Your organizer application for "{profile.organization_name}" was not approved.'
+                    + (f' Reason: {reason}' if reason else '')
+                ),
+                notification_type='system',
+            )
+        elif decision == 'suspend':
+            profile.status = 'suspended'
+            profile.rejection_reason = reason
+            profile.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+            Notification.objects.create(
+                recipient=profile.user,
+                title=f'Organizer status suspended: {profile.organization_name}',
+                message=(
+                    f'Your organizer profile "{profile.organization_name}" has been suspended.'
+                    + (f' Reason: {reason}' if reason else '')
+                ),
+                notification_type='system',
+            )
+        else:
+            return Response(
+                {'detail': 'decision must be "approve", "reject", or "suspend".'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(OrganizerProfileSerializer(profile).data)

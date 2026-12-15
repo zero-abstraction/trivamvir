@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { API_BASE, api } from "../../api";
+import { api } from "../../api";
 import CustomerSupportCard from "../../components/CustomerSupportCard";
 import { RatePlayersModal, RateVenueModal } from "../../components/MatchRatingModals";
 import { FieldError, validateMandatoryFields } from "../../utils/formValidation";
@@ -779,6 +779,7 @@ export function VenueOwnerPanel({ onBack }) {
   const [venues, setVenues] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [venueForm, setVenueForm] = useState({
     name: "",
     address: "",
@@ -811,6 +812,7 @@ export function VenueOwnerPanel({ onBack }) {
   const createVenue = async (event) => {
     event.preventDefault();
     setError("");
+    setSuccess("");
     const errors = validateMandatoryFields({
       name: venueForm.name,
       address: venueForm.address,
@@ -836,6 +838,7 @@ export function VenueOwnerPanel({ onBack }) {
         },
       });
       setVenues((current) => [venue, ...current]);
+      setSuccess(`Venue "${venue.name}" submitted! Sent to admin for confirmation.`);
       setVenueForm((current) => ({
         ...current,
         name: "",
@@ -844,6 +847,18 @@ export function VenueOwnerPanel({ onBack }) {
         longitude: null,
         contact_number: "",
       }));
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
+
+  const resubmitVenue = async (venueId) => {
+    setError("");
+    setSuccess("");
+    try {
+      const updated = await api(`/api/venues/${venueId}/resubmit/`, { method: "POST" });
+      setVenues((current) => current.map((v) => (v.id === venueId ? updated : v)));
+      setSuccess(`Venue "${updated.name}" resubmitted to admin for confirmation.`);
     } catch (requestError) {
       setError(requestError.message);
     }
@@ -905,13 +920,30 @@ export function VenueOwnerPanel({ onBack }) {
         <button className="btn-primary" type="submit">Submit venue for review</button>
       </form>
       <h3 className="section-title">My venues</h3>
-      {venues.map((venue) => (
-        <article className="game-card" key={venue.id}>
-          <strong>{venue.name}</strong>
-          <span className="level-badge">{venue.is_approved ? "Approved" : "Pending review"}</span>
-          <p className="panel-copy">{venue.address}</p>
-        </article>
-      ))}
+      {venues.map((venue) => {
+        const statusLabel = venue.is_approved || venue.approval_status === "approved"
+          ? "Approved"
+          : venue.approval_status === "rejected"
+            ? "Rejected"
+            : "Pending admin review";
+        return (
+          <article className="game-card" key={venue.id}>
+            <strong>{venue.name}</strong>
+            <span className="level-badge">{statusLabel}</span>
+            <p className="panel-copy">{venue.address}</p>
+            {venue.approval_status === "rejected" && venue.rejection_reason && (
+              <p className="panel-error">Reason: {venue.rejection_reason}</p>
+            )}
+            {venue.approval_status === "rejected" && (
+              <div className="panel-actions">
+                <button className="btn-secondary" type="button" onClick={() => resubmitVenue(venue.id)}>
+                  Resubmit for review
+                </button>
+              </div>
+            )}
+          </article>
+        );
+      })}
       <h3 className="section-title">Booking requests</h3>
       {bookings.filter((booking) => booking.status === "pending").map((booking) => (
         <article className="game-card" key={booking.id}>
@@ -922,6 +954,7 @@ export function VenueOwnerPanel({ onBack }) {
           </div>
         </article>
       ))}
+      {success && <p className="panel-success" role="status">{success}</p>}
       {error && <p className="panel-error" role="alert">{error}</p>}
     </section>
   );
@@ -931,6 +964,7 @@ export function OrganizerPanel({ onBack }) {
   const [organizer, setOrganizer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [form, setForm] = useState({
     organization_name: "",
     description: "",
@@ -939,10 +973,11 @@ export function OrganizerPanel({ onBack }) {
     website: "",
   });
 
-  useEffect(() => {
-    api("/api/organizers/me/")
-      .then((data) => {
-        setOrganizer(data);
+  const loadOrganizer = async ({ syncForm = false } = {}) => {
+    try {
+      const data = await api("/api/organizers/me/");
+      setOrganizer(data);
+      if (syncForm) {
         setForm({
           organization_name: data.organization_name || "",
           description: data.description || "",
@@ -950,18 +985,24 @@ export function OrganizerPanel({ onBack }) {
           contact_number: data.contact_number || "",
           website: data.website || "",
         });
-      })
-      .catch((requestError) => {
-        if (requestError.status !== 404) setError(requestError.message);
-      })
-      .finally(() => setLoading(false));
+      }
+    } catch (requestError) {
+      if (requestError.status !== 404) setError(requestError.message);
+    }
+  };
+
+  useEffect(() => {
+    loadOrganizer({ syncForm: true }).finally(() => setLoading(false));
   }, []);
+
+  useAutoRefresh(() => loadOrganizer({ syncForm: false }));
 
   const [orgErrors, setOrgErrors] = useState({});
 
   const saveOrganizer = async (event) => {
     event.preventDefault();
     setError("");
+    setSuccess("");
     const errors = validateMandatoryFields({
       organization_name: form.organization_name,
     });
@@ -971,15 +1012,31 @@ export function OrganizerPanel({ onBack }) {
     }
     setOrgErrors({});
     try {
+      const isNew = !organizer;
+      const isResubmit = organizer?.status === "rejected";
       const data = await api(
-        organizer ? "/api/organizers/me/" : "/api/organizers/register/",
-        { method: organizer ? "PATCH" : "POST", body: form },
+        isNew ? "/api/organizers/register/" : "/api/organizers/me/",
+        {
+          method: isNew ? "POST" : "PATCH",
+          body: isResubmit ? { ...form, resubmit: true } : form,
+        },
       );
       setOrganizer(data);
+      if (isNew || isResubmit) {
+        setSuccess("Application submitted! Sent to admin for confirmation.");
+      } else {
+        setSuccess("Organizer profile saved.");
+      }
     } catch (requestError) {
       setError(requestError.message);
     }
   };
+
+  const organizerStatusLabel = organizer
+    ? organizer.status === "pending"
+      ? "Pending admin review"
+      : organizer.status.charAt(0).toUpperCase() + organizer.status.slice(1)
+    : "";
 
   return (
     <section className="dashboard-panel">
@@ -987,7 +1044,16 @@ export function OrganizerPanel({ onBack }) {
       <h2 className="section-title">Organizer portal</h2>
       {loading ? <p className="panel-empty">Loading organizer profile...</p> : (
         <>
-          {organizer && <p className="panel-hint">Application status: {organizer.status}</p>}
+          {organizer && (
+            <div style={{ marginBottom: 12 }}>
+              <span className="level-badge">Status: {organizerStatusLabel}</span>
+              {organizer.status === "rejected" && organizer.rejection_reason && (
+                <p className="panel-error" style={{ marginTop: 6 }}>
+                  Reason: {organizer.rejection_reason}
+                </p>
+              )}
+            </div>
+          )}
           <form className="panel-form panel-form-stacked" onSubmit={saveOrganizer} noValidate>
             <input className="auth-input" placeholder="Organization name" value={form.organization_name} onChange={(e) => { setForm({ ...form, organization_name: e.target.value }); if (orgErrors.organization_name) setOrgErrors((prev) => ({ ...prev, organization_name: "" })); }} />
             <FieldError message={orgErrors.organization_name} />
@@ -995,12 +1061,259 @@ export function OrganizerPanel({ onBack }) {
             <input className="auth-input" type="email" placeholder="Contact email" value={form.contact_email} onChange={(e) => setForm({ ...form, contact_email: e.target.value })} />
             <input className="auth-input" placeholder="Contact number" value={form.contact_number} onChange={(e) => setForm({ ...form, contact_number: e.target.value })} />
             <input className="auth-input" type="url" placeholder="Website" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
-            <button className="btn-primary" type="submit">{organizer ? "Save changes" : "Apply as organizer"}</button>
+            <button className="btn-primary" type="submit">
+              {!organizer
+                ? "Apply as organizer"
+                : organizer.status === "rejected"
+                  ? "Resubmit application for review"
+                  : "Save changes"}
+            </button>
           </form>
         </>
       )}
+      {success && <p className="panel-success" role="status">{success}</p>}
       {error && <p className="panel-error" role="alert">{error}</p>}
-      <a className="panel-link" href={`${API_BASE}/admin/`}>Open Django admin (superusers only)</a>
+    </section>
+  );
+}
+
+export function AdminPanel({ onBack }) {
+  const [venueRequests, setVenueRequests] = useState([]);
+  const [organizerApps, setOrganizerApps] = useState([]);
+  const [statusFilter, setStatusFilter] = useState("pending");
+  const [reasons, setReasons] = useState({});
+  const [busyKey, setBusyKey] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const refresh = async () => {
+    const [venueData, organizerData] = await Promise.all([
+      api("/api/venues/admin/requests/"),
+      api("/api/organizers/admin/applications/"),
+    ]);
+    setVenueRequests(listFrom(venueData));
+    setOrganizerApps(listFrom(organizerData));
+  };
+
+  useEffect(() => {
+    refresh()
+      .catch((requestError) => setError(requestError.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useAutoRefresh(refresh);
+
+  const handleVenueDecision = async (venue, decision) => {
+    setError("");
+    setSuccess("");
+    setBusyKey(`venue-${venue.id}`);
+    try {
+      const reason = (reasons[`venue-${venue.id}`] || "").trim();
+      const updated = await api(`/api/venues/admin/requests/${venue.id}/decision/`, {
+        method: "POST",
+        body: { decision, reason },
+      });
+      setVenueRequests((current) => current.map((v) => (v.id === venue.id ? updated : v)));
+      setSuccess(
+        decision === "approve"
+          ? `Confirmed venue "${venue.name}".`
+          : `Rejected venue "${venue.name}".`
+      );
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusyKey("");
+    }
+  };
+
+  const handleOrganizerDecision = async (application, decision) => {
+    setError("");
+    setSuccess("");
+    setBusyKey(`org-${application.id}`);
+    try {
+      const reason = (reasons[`org-${application.id}`] || "").trim();
+      const updated = await api(`/api/organizers/admin/applications/${application.id}/decision/`, {
+        method: "POST",
+        body: { decision, reason },
+      });
+      setOrganizerApps((current) => current.map((a) => (a.id === application.id ? updated : a)));
+      setSuccess(
+        decision === "approve"
+          ? `Confirmed organizer "${application.organization_name}".`
+          : `Rejected organizer "${application.organization_name}".`
+      );
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusyKey("");
+    }
+  };
+
+  const pendingVenueCount = venueRequests.filter((v) => (v.approval_status || (v.is_approved ? "approved" : "pending")) === "pending").length;
+  const pendingOrgCount = organizerApps.filter((a) => a.status === "pending").length;
+
+  const filteredVenues = venueRequests.filter((v) => {
+    const st = v.approval_status || (v.is_approved ? "approved" : "pending");
+    return statusFilter === "all" || st === statusFilter;
+  });
+
+  const filteredOrganizers = organizerApps.filter((a) => (
+    statusFilter === "all" || a.status === statusFilter
+  ));
+
+  return (
+    <section className="dashboard-panel">
+      <BackButton onBack={onBack} />
+      <h2 className="section-title">Admin confirmation dashboard</h2>
+      <p className="panel-hint">
+        Pending requests: {pendingVenueCount} venue(s), {pendingOrgCount} organizer(s)
+      </p>
+
+      <div className="panel-actions" style={{ marginBottom: 16 }}>
+        {[
+          { key: "pending", label: `Pending (${pendingVenueCount + pendingOrgCount})` },
+          { key: "approved", label: "Approved" },
+          { key: "rejected", label: "Rejected" },
+          { key: "all", label: "All" },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            className={`filter-chip ${statusFilter === tab.key ? "active" : ""}`}
+            onClick={() => setStatusFilter(tab.key)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {success && <p className="panel-success" role="status">{success}</p>}
+      {error && <p className="panel-error" role="alert">{error}</p>}
+
+      {loading ? (
+        <p className="panel-empty">Loading confirmation requests...</p>
+      ) : (
+        <>
+          <h3 className="section-title">Venue confirmation requests</h3>
+          {filteredVenues.length === 0 ? (
+            <p className="panel-empty">No {statusFilter === "all" ? "" : statusFilter} venue requests.</p>
+          ) : (
+            filteredVenues.map((venue) => {
+              const st = venue.approval_status || (venue.is_approved ? "approved" : "pending");
+              const reasonKey = `venue-${venue.id}`;
+              return (
+                <article className="game-card" key={venue.id}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong>{venue.name}</strong>
+                    <span className="level-badge">{st}</span>
+                  </div>
+                  <p className="panel-copy">
+                    Owner: @{venue.owner_username || venue.owner} {venue.owner_email ? `(${venue.owner_email})` : ""}
+                  </p>
+                  <p className="panel-copy">{venue.address}</p>
+                  <p className="panel-hint">
+                    Contact: {venue.contact_number} · Courts: {venue.number_of_courts} · ₹{venue.price_per_hour}/hr
+                  </p>
+                  {venue.rejection_reason && (
+                    <p className="panel-error">Rejection reason: {venue.rejection_reason}</p>
+                  )}
+                  {st !== "approved" && (
+                    <div style={{ marginTop: 8 }}>
+                      <input
+                        className="auth-input"
+                        placeholder="Rejection reason (optional)"
+                        value={reasons[reasonKey] || ""}
+                        onChange={(e) => setReasons((prev) => ({ ...prev, [reasonKey]: e.target.value }))}
+                        style={{ marginBottom: 8 }}
+                      />
+                      <div className="panel-actions">
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={busyKey === reasonKey}
+                          onClick={() => handleVenueDecision(venue, "approve")}
+                        >
+                          Confirm &amp; Approve
+                        </button>
+                        {st !== "rejected" && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            disabled={busyKey === reasonKey}
+                            onClick={() => handleVenueDecision(venue, "reject")}
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })
+          )}
+
+          <h3 className="section-title" style={{ marginTop: 20 }}>Organizer applications</h3>
+          {filteredOrganizers.length === 0 ? (
+            <p className="panel-empty">No {statusFilter === "all" ? "" : statusFilter} organizer applications.</p>
+          ) : (
+            filteredOrganizers.map((app) => {
+              const reasonKey = `org-${app.id}`;
+              return (
+                <article className="game-card" key={app.id}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong>{app.organization_name}</strong>
+                    <span className="level-badge">{app.status}</span>
+                  </div>
+                  <p className="panel-copy">
+                    Applicant: @{app.username || app.user} {app.user_email ? `(${app.user_email})` : ""}
+                  </p>
+                  {app.description && <p className="panel-copy">{app.description}</p>}
+                  <p className="panel-hint">
+                    {app.contact_email || "No email"} · {app.contact_number || "No phone"}
+                    {app.website ? ` · ${app.website}` : ""}
+                  </p>
+                  {app.rejection_reason && (
+                    <p className="panel-error">Rejection reason: {app.rejection_reason}</p>
+                  )}
+                  {app.status !== "approved" && (
+                    <div style={{ marginTop: 8 }}>
+                      <input
+                        className="auth-input"
+                        placeholder="Rejection reason (optional)"
+                        value={reasons[reasonKey] || ""}
+                        onChange={(e) => setReasons((prev) => ({ ...prev, [reasonKey]: e.target.value }))}
+                        style={{ marginBottom: 8 }}
+                      />
+                      <div className="panel-actions">
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={busyKey === reasonKey}
+                          onClick={() => handleOrganizerDecision(app, "approve")}
+                        >
+                          Confirm &amp; Approve
+                        </button>
+                        {app.status !== "rejected" && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            disabled={busyKey === reasonKey}
+                            onClick={() => handleOrganizerDecision(app, "reject")}
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })
+          )}
+        </>
+      )}
     </section>
   );
 }

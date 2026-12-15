@@ -4,6 +4,8 @@ from .models import Venue, VenueCourt, VenuePortalConfig, VenueSlotBlock
 
 
 class VenueSerializer(serializers.ModelSerializer):
+    owner_username = serializers.CharField(source='owner.username', read_only=True)
+    owner_email = serializers.EmailField(source='owner.email', read_only=True)
 
     class Meta:
         model = Venue
@@ -11,6 +13,8 @@ class VenueSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'owner',
+            'owner_username',
+            'owner_email',
             'name',
             'address',
             'contact_number',
@@ -27,12 +31,22 @@ class VenueSerializer(serializers.ModelSerializer):
             'is_listed',
             'accepts_direct_bookings',
             'is_approved',
+            'approval_status',
+            'rejection_reason',
+            'created_at',
+            'updated_at',
         ]
 
         read_only_fields = [
             'id',
             'owner',
+            'owner_username',
+            'owner_email',
             'is_approved',
+            'approval_status',
+            'rejection_reason',
+            'created_at',
+            'updated_at',
         ]
 
     def validate(self, data):

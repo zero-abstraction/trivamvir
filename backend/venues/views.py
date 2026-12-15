@@ -1,9 +1,10 @@
 
 from datetime import time
 
+from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status
-from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly, BasePermission
+from rest_framework.permissions import IsAdminUser, IsAuthenticated, IsAuthenticatedOrReadOnly, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -37,6 +38,21 @@ class IsOwnerOrReadOnly(BasePermission):
         return obj.owner == request.user
 
 
+def _notify_admins_of_venue_request(venue, is_resubmission=False):
+    User = get_user_model()
+    admins = User.objects.filter(is_staff=True, is_active=True)
+    action_label = 'Resubmitted' if is_resubmission else 'New'
+    Notification.objects.bulk_create([
+        Notification(
+            recipient=admin,
+            title=f'{action_label} venue request: {venue.name}',
+            message=f'@{venue.owner.username} submitted "{venue.name}" ({venue.address}) for admin confirmation.',
+            notification_type='system',
+        )
+        for admin in admins
+    ])
+
+
 class VenueListCreateView(generics.ListCreateAPIView):
 
     serializer_class = VenueSerializer
@@ -51,11 +67,12 @@ class VenueListCreateView(generics.ListCreateAPIView):
             self.request.user.is_authenticated
             and self.request.query_params.get('mine') == '1'
         ):
-            return Venue.objects.filter(owner=self.request.user)
+            return Venue.objects.filter(owner=self.request.user).order_by('-created_at')
         return public_venues
 
     def perform_create(self, serializer):
-        serializer.save(owner=self.request.user)
+        venue = serializer.save(owner=self.request.user)
+        _notify_admins_of_venue_request(venue)
 
 
 class VenueDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -178,6 +195,7 @@ class VenuePortalStateView(APIView):
             VenueCourt(venue=venue, name='Court 3', sport='Badminton', surface='Indoor, synthetic floor', price_per_hour=400),
         ])
         config = _default_portal_config(venue)
+        _notify_admins_of_venue_request(venue)
         return Response(
             {
                 'registered': True,
@@ -285,3 +303,73 @@ class VenuePortalAvailabilityView(APIView):
             defaults={'is_blocked': is_blocked},
         )
         return Response(VenueSlotBlockSerializer(block).data)
+
+
+class VenueResubmitView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        venue = get_object_or_404(Venue, pk=pk, owner=request.user)
+        venue.approval_status = 'pending'
+        venue.is_approved = False
+        venue.is_listed = False
+        venue.rejection_reason = ''
+        venue.save(update_fields=['approval_status', 'is_approved', 'is_listed', 'rejection_reason', 'updated_at'])
+        _notify_admins_of_venue_request(venue, is_resubmission=True)
+        return Response(VenueSerializer(venue).data)
+
+
+class StaffVenueRequestListView(generics.ListAPIView):
+    serializer_class = VenueSerializer
+    permission_classes = [IsAdminUser]
+
+    def get_queryset(self):
+        qs = Venue.objects.select_related('owner').order_by('-created_at')
+        status_filter = self.request.query_params.get('status')
+        if status_filter in ('pending', 'approved', 'rejected'):
+            qs = qs.filter(approval_status=status_filter)
+        return qs
+
+
+class StaffVenueDecisionView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, pk):
+        venue = get_object_or_404(Venue, pk=pk)
+        decision = str(request.data.get('decision', '')).strip().lower()
+        reason = str(request.data.get('reason', '')).strip()
+
+        if decision == 'approve':
+            venue.approval_status = 'approved'
+            venue.is_approved = True
+            venue.is_listed = True
+            venue.rejection_reason = ''
+            venue.save(update_fields=['approval_status', 'is_approved', 'is_listed', 'rejection_reason', 'updated_at'])
+            Notification.objects.create(
+                recipient=venue.owner,
+                title=f'Venue approved: {venue.name}',
+                message=f'Your venue "{venue.name}" has been confirmed by an administrator and is now listed.',
+                notification_type='system',
+            )
+        elif decision == 'reject':
+            venue.approval_status = 'rejected'
+            venue.is_approved = False
+            venue.is_listed = False
+            venue.rejection_reason = reason
+            venue.save(update_fields=['approval_status', 'is_approved', 'is_listed', 'rejection_reason', 'updated_at'])
+            Notification.objects.create(
+                recipient=venue.owner,
+                title=f'Venue request rejected: {venue.name}',
+                message=(
+                    f'Your venue "{venue.name}" was not approved.'
+                    + (f' Reason: {reason}' if reason else '')
+                ),
+                notification_type='system',
+            )
+        else:
+            return Response(
+                {'detail': 'decision must be "approve" or "reject".'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(VenueSerializer(venue).data)

@@ -29,9 +29,9 @@ const router = createBrowserRouter([
   { path: "/edit-profile", element: <EditProfile /> },
   { path: "/dashboard", element: <Dashboard /> },
   { path: "/discover", element: <Dashboard /> },
-  { path: "/portal/venue-owner", element: <Navigate to="/dashboard" replace /> },
-  { path: "/portal/organizer", element: <Navigate to="/dashboard" replace /> },
-  { path: "/portal/admin", element: <Navigate to="/dashboard" replace /> },
+  { path: "/portal/venue-owner", element: <Dashboard initialTab="venue-dashboard" /> },
+  { path: "/portal/organizer", element: <Dashboard initialTab="organizer-dashboard" /> },
+  { path: "/portal/admin", element: <Dashboard initialTab="admin" /> },
   { path: "*", element: <Splash /> },
 ]);
 

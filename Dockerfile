@@ -39,7 +39,7 @@ RUN pip install --no-cache-dir --default-timeout=120 --retries 10 --root-user-ac
 COPY backend/ ./
 COPY --from=frontend-builder /app/frontend/dist ./frontend_dist
 COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
 
 # Collect Django static assets + WhiteNoise frontend bundle
 RUN python manage.py collectstatic --noinput
