@@ -14,3 +14,4 @@ frontend/dist
 *.log
 *.bundle
 backups
+caddy-sites/*.caddy

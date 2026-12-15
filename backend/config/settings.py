@@ -69,16 +69,21 @@ def _csv_env(name, default=''):
 
 ALLOWED_HOSTS = _csv_env(
     'DJANGO_ALLOWED_HOSTS',
-    os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1,trivamvir.ddns.net'),
+    os.environ.get(
+        'ALLOWED_HOSTS',
+        'localhost,127.0.0.1,trivamvir.tech,www.trivamvir.tech,trivamvir.ddns.net',
+    ),
 )
 
 CORS_ALLOWED_ORIGINS = _csv_env(
     'CORS_ALLOWED_ORIGINS',
-    '' if RUNNING_TESTS else 'https://trivamvir.ddns.net,http://trivamvir.ddns.net',
+    ''
+    if RUNNING_TESTS
+    else 'https://trivamvir.tech,https://www.trivamvir.tech,https://trivamvir.ddns.net,http://trivamvir.tech,http://www.trivamvir.tech,http://trivamvir.ddns.net',
 )
 CSRF_TRUSTED_ORIGINS = _csv_env(
     'CSRF_TRUSTED_ORIGINS',
-    'https://trivamvir.ddns.net,http://trivamvir.ddns.net',
+    'https://trivamvir.tech,https://www.trivamvir.tech,https://trivamvir.ddns.net,http://trivamvir.tech,http://www.trivamvir.tech,http://trivamvir.ddns.net',
 )
 
 FRONTEND_DIST_DIR = BASE_DIR / 'frontend_dist'

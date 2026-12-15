@@ -15,6 +15,9 @@ backend/frontend_dist/
 # Backups
 backups/
 
+# Generated Caddy multi-domain overrides
+caddy-sites/*.caddy
+
 # Frontend
 frontend/node_modules/
 frontend/dist/
