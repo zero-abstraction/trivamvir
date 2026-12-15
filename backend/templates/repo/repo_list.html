@@ -1,0 +1,106 @@
+{% extends "repo/base.html" %}
+
+{% block title %}Repositories | Trivamvir Code{% endblock %}
+
+{% block content %}
+<div class="card-header">
+  <div>
+    <h1>Code Repositories</h1>
+    <p class="muted">Self-hosted Git Smart HTTP platform &mdash; superusers push, staff accounts pull via scoped PATs.</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="{% url 'repo:tokens' %}" class="btn btn-primary">+ New Access Token</a>
+    <a href="{% url 'repo:audit' %}" class="btn">Security Audit Log</a>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section>
+    {% if repos %}
+      {% for item in repos %}
+      <article class="card">
+        <div class="card-header" style="margin-bottom:8px;">
+          <div>
+            <a href="{% url 'repo:detail' slug=item.repo.slug %}" style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:700;">
+              {{ item.repo.slug }}
+            </a>
+            <span class="pill" style="margin-left:6px;">{{ item.repo.default_branch }}</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            {% if item.repo.protect_default_branch %}
+              <span class="pill pill-green">Branch Protected</span>
+            {% endif %}
+            {% if item.repo.block_secret_pushes %}
+              <span class="pill pill-orange">Secret Scan ON</span>
+            {% endif %}
+            {% if item.repo.is_archived %}
+              <span class="pill pill-red">Archived</span>
+            {% endif %}
+          </div>
+        </div>
+        {% if item.repo.description %}
+          <p class="muted" style="margin: 0 0 10px;">{{ item.repo.description }}</p>
+        {% endif %}
+        <div class="clone-bar" style="margin-bottom: 10px;">
+          <input id="clone-{{ item.repo.slug }}" class="input mono" type="text" readonly value="{{ item.clone_url }}">
+          <button type="button" class="btn" onclick="copyValue('clone-{{ item.repo.slug }}', this)">Copy URL</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:0.84rem;" class="muted">
+          <span>
+            {% if item.latest_commit %}
+              Latest: <a href="{% url 'repo:commit-detail' slug=item.repo.slug sha=item.latest_commit.sha %}" class="mono">{{ item.latest_commit.short_sha }}</a> &mdash; {{ item.latest_commit.subject }}
+            {% else %}
+              Empty repository &mdash; ready for initial push
+            {% endif %}
+          </span>
+          <span>{{ item.branches|length }} branch{{ item.branches|length|pluralize:"es" }}</span>
+        </div>
+      </article>
+      {% endfor %}
+    {% else %}
+      <div class="card">
+        <h3>No repositories yet</h3>
+        <p class="muted">Create your first Git repository on the right (e.g., slug <code>trivamvir</code>), generate a Personal Access Token, and push your existing codebase.</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Create Repository</h2>
+      <p class="muted" style="margin-bottom:14px;">Initializes a bare Git repository with server-side security hooks.</p>
+      {% if form_error %}
+        <div class="alert alert-error">{{ form_error }}</div>
+      {% endif %}
+      <form method="post" class="form-grid">
+        {% csrf_token %}
+        <div class="field">
+          <label for="id_name">Repository Name</label>
+          <input id="id_name" name="name" class="input" type="text" placeholder="trivamvir" required>
+        </div>
+        <div class="field">
+          <label for="id_slug">URL Slug (optional)</label>
+          <input id="id_slug" name="slug" class="input mono" type="text" placeholder="trivamvir">
+        </div>
+        <div class="field">
+          <label for="id_desc">Description</label>
+          <textarea id="id_desc" name="description" rows="2" placeholder="Hyperlocal sports meet-up platform"></textarea>
+        </div>
+        <div class="field">
+          <label for="id_branch">Default Branch</label>
+          <input id="id_branch" name="default_branch" class="input mono" type="text" value="main">
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" name="protect_default_branch" checked>
+          <span><strong>Branch Protection:</strong> Block force pushes and deletion on default branch</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" name="block_secret_pushes" checked>
+          <span><strong>Push Protection:</strong> Scan commits and block leaked keys/secrets</span>
+        </label>
+        <button type="submit" class="btn btn-primary">Create Repository</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

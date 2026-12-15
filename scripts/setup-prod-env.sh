@@ -4,16 +4,18 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 ENV_FILE="$ROOT_DIR/.env"
+CADDY_SITES_DIR="$ROOT_DIR/caddy-sites"
+EXTRA_CADDY_FILE="$CADDY_SITES_DIR/extra-domains.caddy"
 
 FORCE=0
 UPDATE=0
-HOST_ARG=""
+RAW_HOSTS=()
 
 for arg in "$@"; do
   case "$arg" in
     --force) FORCE=1 ;;
     --update) UPDATE=1 ;;
-    *) HOST_ARG="$arg" ;;
+    *) RAW_HOSTS+=("$arg") ;;
   esac
 done
 
@@ -22,26 +24,41 @@ if [[ -f "$ENV_FILE" && "$FORCE" -ne 1 && "$UPDATE" -ne 1 ]]; then
   exit 1
 fi
 
-if [[ -z "$HOST_ARG" ]]; then
-  read -r -p "Enter your domain (e.g. trivamvir.ddns.net for HTTPS, http://trivamvir.ddns.net for HTTP) or server IP: " HOST_ARG
+if [[ "${#RAW_HOSTS[@]}" -eq 0 ]]; then
+  read -r -p "Enter your domain(s) (e.g. trivamvir.tech www.trivamvir.tech) or server IP: " HOST_LINE
+  for item in $HOST_LINE; do
+    RAW_HOSTS+=("$item")
+  done
 fi
 
-HOST_ARG="$(printf '%s' "$HOST_ARG" | tr -d '[:space:]')"
-if [[ -z "$HOST_ARG" ]]; then
-  echo "Error: domain or IP address is required."
+if [[ "${#RAW_HOSTS[@]}" -eq 0 ]]; then
+  echo "Error: at least one domain or IP address is required."
   exit 1
 fi
 
 EXPLICIT_SCHEME=""
-if [[ "$HOST_ARG" == http://* ]]; then
-  EXPLICIT_SCHEME="http"
-  HOST_ARG="${HOST_ARG#http://}"
-elif [[ "$HOST_ARG" == https://* ]]; then
-  EXPLICIT_SCHEME="https"
-  HOST_ARG="${HOST_ARG#https://}"
+HOST_NAMES=()
+for raw in "${RAW_HOSTS[@]}"; do
+  cleaned="$(printf '%s' "$raw" | tr -d '[:space:]')"
+  [[ -z "$cleaned" ]] && continue
+  if [[ "$cleaned" == http://* ]]; then
+    [[ -z "$EXPLICIT_SCHEME" ]] && EXPLICIT_SCHEME="http"
+    cleaned="${cleaned#http://}"
+  elif [[ "$cleaned" == https://* ]]; then
+    [[ -z "$EXPLICIT_SCHEME" ]] && EXPLICIT_SCHEME="https"
+    cleaned="${cleaned#https://}"
+  fi
+  cleaned="${cleaned%%/*}"
+  cleaned="${cleaned%%:*}"
+  [[ -n "$cleaned" ]] && HOST_NAMES+=("$cleaned")
+done
+
+if [[ "${#HOST_NAMES[@]}" -eq 0 ]]; then
+  echo "Error: valid domain or IP address is required."
+  exit 1
 fi
-HOST_NAME="${HOST_ARG%%/*}"
-HOST_NAME="${HOST_NAME%%:*}"
+
+PRIMARY_HOST="${HOST_NAMES[0]}"
 
 gen_secret() {
   local len="${1:-32}"
@@ -52,26 +69,50 @@ gen_secret() {
   fi
 }
 
-if [[ "$HOST_NAME" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || "$HOST_NAME" == "localhost" || "$HOST_NAME" == "127.0.0.1" || "$EXPLICIT_SCHEME" == "http" ]]; then
+if [[ "$PRIMARY_HOST" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || "$PRIMARY_HOST" == "localhost" || "$PRIMARY_HOST" == "127.0.0.1" || "$EXPLICIT_SCHEME" == "http" ]]; then
   SITE_ADDRESS=":80"
-  ORIGIN="http://${HOST_NAME}"
+  ORIGIN="http://${PRIMARY_HOST}"
   ALLOW_HTTP="1"
-  ALL_ORIGINS="http://${HOST_NAME},https://${HOST_NAME}"
 else
-  SITE_ADDRESS="$HOST_NAME"
-  ORIGIN="https://${HOST_NAME}"
+  SITE_ADDRESS="$PRIMARY_HOST"
+  ORIGIN="https://${PRIMARY_HOST}"
   ALLOW_HTTP="0"
-  ALL_ORIGINS="https://${HOST_NAME},http://${HOST_NAME}"
+fi
+
+ALL_HOSTS_CSV=""
+ALL_ORIGINS_CSV=""
+EXTRA_HTTPS_HOSTS=()
+for h in "${HOST_NAMES[@]}"; do
+  ALL_HOSTS_CSV="${ALL_HOSTS_CSV:+${ALL_HOSTS_CSV},}${h}"
+  ALL_ORIGINS_CSV="${ALL_ORIGINS_CSV:+${ALL_ORIGINS_CSV},}https://${h},http://${h}"
+  if [[ "$h" != "$PRIMARY_HOST" && ! "$h" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && "$h" != "localhost" && "$h" != "127.0.0.1" ]]; then
+    EXTRA_HTTPS_HOSTS+=("$h")
+  fi
+done
+
+mkdir -p "$CADDY_SITES_DIR"
+if [[ "$ALLOW_HTTP" == "0" && "${#EXTRA_HTTPS_HOSTS[@]}" -gt 0 ]]; then
+  CADDY_ADDRS=""
+  for eh in "${EXTRA_HTTPS_HOSTS[@]}"; do
+    CADDY_ADDRS="${CADDY_ADDRS:+${CADDY_ADDRS}, }${eh}"
+  done
+  cat > "$EXTRA_CADDY_FILE" <<EOF
+${CADDY_ADDRS} {
+    import trivamvir_proxy
+}
+EOF
+else
+  rm -f "$EXTRA_CADDY_FILE"
 fi
 
 # Preserve existing secrets & ACS config when --update is passed
 if [[ "$UPDATE" -eq 1 && -f "$ENV_FILE" ]]; then
-  python3 - "$ENV_FILE" "$SITE_ADDRESS" "$HOST_NAME" "$ALL_ORIGINS" "$ALLOW_HTTP" "$ORIGIN" <<'PY'
+  python3 - "$ENV_FILE" "$SITE_ADDRESS" "$ALL_HOSTS_CSV" "$ALL_ORIGINS_CSV" "$ALLOW_HTTP" "$ORIGIN" <<'PY'
 import sys
 from pathlib import Path
 
 env_path = Path(sys.argv[1])
-site_addr, host_name, all_origins, allow_http, origin = sys.argv[2:7]
+site_addr, all_hosts_csv, all_origins_csv, allow_http, origin = sys.argv[2:7]
 
 lines = env_path.read_text().splitlines()
 updates = {}
@@ -91,9 +132,9 @@ def merge_csv(old_val, add_vals):
     return ','.join(items)
 
 updates['SITE_ADDRESS'] = site_addr
-updates['DJANGO_ALLOWED_HOSTS'] = merge_csv(existing.get('DJANGO_ALLOWED_HOSTS', ''), [host_name, 'localhost', '127.0.0.1'])
-updates['CSRF_TRUSTED_ORIGINS'] = merge_csv(existing.get('CSRF_TRUSTED_ORIGINS', ''), all_origins.split(','))
-updates['CORS_ALLOWED_ORIGINS'] = merge_csv(existing.get('CORS_ALLOWED_ORIGINS', ''), all_origins.split(','))
+updates['DJANGO_ALLOWED_HOSTS'] = merge_csv(existing.get('DJANGO_ALLOWED_HOSTS', ''), [*all_hosts_csv.split(','), 'localhost', '127.0.0.1'])
+updates['CSRF_TRUSTED_ORIGINS'] = merge_csv(existing.get('CSRF_TRUSTED_ORIGINS', ''), all_origins_csv.split(','))
+updates['CORS_ALLOWED_ORIGINS'] = merge_csv(existing.get('CORS_ALLOWED_ORIGINS', ''), all_origins_csv.split(','))
 updates['DJANGO_ALLOW_HTTP'] = allow_http
 updates['FRONTEND_APP_URL'] = origin
 
@@ -116,7 +157,7 @@ for k, v in updates.items():
 env_path.write_text('\n'.join(out) + '\n')
 PY
   chmod 600 "$ENV_FILE"
-  echo "Updated host/domain settings in $ENV_FILE for ${ORIGIN} (existing DB/Redis/ACS secrets preserved)."
+  echo "Updated host/domain settings in $ENV_FILE for ${HOST_NAMES[*]} (existing DB/Redis/ACS secrets preserved)."
   exit 0
 fi
 
@@ -130,9 +171,9 @@ SITE_ADDRESS=${SITE_ADDRESS}
 
 DJANGO_DEBUG=False
 DJANGO_SECRET_KEY=${DJANGO_SECRET}
-DJANGO_ALLOWED_HOSTS=${HOST_NAME},localhost,127.0.0.1
-CSRF_TRUSTED_ORIGINS=${ALL_ORIGINS}
-CORS_ALLOWED_ORIGINS=${ALL_ORIGINS}
+DJANGO_ALLOWED_HOSTS=${ALL_HOSTS_CSV},localhost,127.0.0.1
+CSRF_TRUSTED_ORIGINS=${ALL_ORIGINS_CSV}
+CORS_ALLOWED_ORIGINS=${ALL_ORIGINS_CSV}
 DJANGO_SECURE_SSL_REDIRECT=False
 DJANGO_HSTS_SECONDS=31536000
 DJANGO_ALLOW_HTTP=${ALLOW_HTTP}
@@ -154,7 +195,7 @@ EMAIL_HOST_USER=
 EMAIL_HOST_PASSWORD=
 EMAIL_USE_TLS=True
 EMAIL_USE_SSL=False
-DEFAULT_FROM_EMAIL=Trivamvir <noreply@${HOST_NAME}>
+DEFAULT_FROM_EMAIL=Trivamvir <noreply@${PRIMARY_HOST}>
 
 # Azure Communication Services (Email Verification)
 ACS_CONNECTION_STRING=

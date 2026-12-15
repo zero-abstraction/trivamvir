@@ -48,6 +48,8 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD}@redis:6379/0}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-1}
+    volumes:
+      - git_repos:/app/backend/git_repos
 
   caddy:
     image: caddy:2-alpine
@@ -63,11 +65,13 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy-sites:/etc/caddy/sites:ro
       - caddy_data:/data
       - caddy_config:/config
 
 volumes:
   postgres_data:
   redis_data:
+  git_repos:
   caddy_data:
   caddy_config:

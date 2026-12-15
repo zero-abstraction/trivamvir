@@ -396,3 +396,32 @@ body.login .submit-row input {
 body.login .submit-row input:hover {
     background: #ff7a1a;
 }
+
+.trivamvir-first-login-banner {
+    background: rgba(255, 101, 0, 0.12);
+    border: 1px solid rgba(255, 101, 0, 0.45);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+}
+
+.trivamvir-first-login-banner strong {
+    display: block;
+    font-family: var(--font-family-heading);
+    color: #ff8a47;
+    margin-bottom: 4px;
+}
+
+.trivamvir-first-login-banner p {
+    margin: 0;
+    color: var(--body-medium-color);
+}
+
+html[data-theme="light"] .trivamvir-first-login-banner {
+    background: #fff3eb;
+    border-color: #fdba8c;
+}
+
+html[data-theme="light"] .trivamvir-first-login-banner strong {
+    color: #c2410c;
+}

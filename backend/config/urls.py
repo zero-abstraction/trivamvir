@@ -18,6 +18,7 @@ def health_check(request):
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('repo/', include('repo.urls')),
     path('api/health/', health_check, name='health-check'),
     path('api-auth/', include('rest_framework.urls')),
 
@@ -43,7 +44,7 @@ urlpatterns = [
 if (settings.FRONTEND_DIST_DIR / 'index.html').is_file():
     urlpatterns.append(
         re_path(
-            r'^(?!api(?:/|$)|admin(?:/|$)|static(?:/|$)|ws(?:/|$)).*$',
+            r'^(?!api(?:/|$)|admin(?:/|$)|repo(?:/|$)|static(?:/|$)|ws(?:/|$)).*$',
             TemplateView.as_view(template_name='index.html'),
             name='spa-fallback',
         )

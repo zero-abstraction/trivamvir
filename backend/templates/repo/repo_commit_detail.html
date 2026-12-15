@@ -1,0 +1,25 @@
+{% extends "repo/base.html" %}
+
+{% block title %}{{ commit.short_sha }} &middot; {{ repo.slug }} | Trivamvir Code{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header" style="margin-bottom:8px;">
+    <h2>{{ commit.subject }}</h2>
+    <a href="{% url 'repo:commits' slug=repo.slug %}" class="btn">&larr; All Commits</a>
+  </div>
+  <p class="muted mono" style="margin:0;">
+    Commit {{ commit.sha }} &middot; {{ commit.author_name }} &lt;{{ commit.author_email }}&gt; &middot; {{ commit.authored_date }}
+  </p>
+</div>
+
+<div class="card" style="padding:0;overflow:hidden;">
+  <div style="overflow-x:auto;padding:12px 0;background:#070709;">
+    {% for line in diff_lines %}
+      <span class="diff-line {% if line|slice:':1' == '+' and line|slice:':3' != '+++' %}diff-add{% elif line|slice:':1' == '-' and line|slice:':3' != '---' %}diff-del{% elif line|slice:':2' == '@@' %}diff-hunk{% endif %}">{{ line }}</span>
+    {% empty %}
+      <p class="muted" style="padding:16px;">No diff changes in this commit.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

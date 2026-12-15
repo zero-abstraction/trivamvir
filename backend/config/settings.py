@@ -69,16 +69,21 @@ def _csv_env(name, default=''):
 
 ALLOWED_HOSTS = _csv_env(
     'DJANGO_ALLOWED_HOSTS',
-    os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1,trivamvir.ddns.net'),
+    os.environ.get(
+        'ALLOWED_HOSTS',
+        'localhost,127.0.0.1,trivamvir.tech,www.trivamvir.tech,trivamvir.ddns.net',
+    ),
 )
 
 CORS_ALLOWED_ORIGINS = _csv_env(
     'CORS_ALLOWED_ORIGINS',
-    '' if RUNNING_TESTS else 'https://trivamvir.ddns.net,http://trivamvir.ddns.net',
+    ''
+    if RUNNING_TESTS
+    else 'https://trivamvir.tech,https://www.trivamvir.tech,https://trivamvir.ddns.net,http://trivamvir.tech,http://www.trivamvir.tech,http://trivamvir.ddns.net',
 )
 CSRF_TRUSTED_ORIGINS = _csv_env(
     'CSRF_TRUSTED_ORIGINS',
-    'https://trivamvir.ddns.net,http://trivamvir.ddns.net',
+    'https://trivamvir.tech,https://www.trivamvir.tech,https://trivamvir.ddns.net,http://trivamvir.tech,http://www.trivamvir.tech,http://trivamvir.ddns.net',
 )
 
 FRONTEND_DIST_DIR = BASE_DIR / 'frontend_dist'
@@ -113,6 +118,7 @@ INSTALLED_APPS = [
     'bookings',
     'chat',
     'support',
+    'repo',
 ]
 
 MIDDLEWARE = [
@@ -362,6 +368,11 @@ FRONTEND_APP_URL = os.environ.get('FRONTEND_APP_URL', '').strip().rstrip('/')
 EMAIL_VERIFICATION_EXPIRY_MINUTES = int(
     os.environ.get('EMAIL_VERIFICATION_EXPIRY_MINUTES', '10')
 )
+
+# Self-hosted Git Repositories (`repo` app)
+GIT_REPOS_ROOT = Path(os.environ.get('GIT_REPOS_ROOT', BASE_DIR / 'git_repos'))
+GIT_HTTP_BACKEND = os.environ.get('GIT_HTTP_BACKEND', '/usr/lib/git-core/git-http-backend')
+GIT_MAX_PUSH_BYTES = int(os.environ.get('GIT_MAX_PUSH_BYTES', str(100 * 1024 * 1024)))
 
 # Razorpay (Plus subscription payments)
 RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '').strip()

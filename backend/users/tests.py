@@ -112,6 +112,7 @@ class SuperuserAdminTests(TestCase):
             email='testadmin@trivamvir.local',
             username='testadmin',
             password='TestAdmin#2026',
+            must_change_password=False,
         )
 
     def test_admin_without_trailing_slash_redirects_to_admin(self):
@@ -222,3 +223,73 @@ class SuperuserAdminTests(TestCase):
             },
         )
         self.assertEqual(report_add.status_code, 302)
+
+    def test_createsuperuser_forces_password_change_on_first_login_only(self):
+        import os
+        from io import StringIO
+        from django.core.management import call_command
+
+        with patch.dict(os.environ, {'DJANGO_SUPERUSER_PASSWORD': 'InitialPass#2026'}):
+            call_command(
+                'createsuperuser',
+                interactive=False,
+                email='freshsuper@trivamvir.tech',
+                username='freshsuper',
+                stdout=StringIO(),
+            )
+
+        created_su = User.objects.get(email='freshsuper@trivamvir.tech')
+        self.assertTrue(created_su.is_superuser)
+        self.assertTrue(created_su.must_change_password)
+
+        # First login lands on admin but must complete password creation before accessing any admin page
+        login_resp = self.client.post(
+            '/admin/login/',
+            {'username': 'freshsuper@trivamvir.tech', 'password': 'InitialPass#2026', 'next': '/admin/'},
+        )
+        self.assertEqual(login_resp.status_code, 302)
+
+        for blocked_url in ('/admin/', '/admin/sports/sport/', '/admin/users/user/'):
+            guard_resp = self.client.get(blocked_url)
+            self.assertEqual(guard_resp.status_code, 302)
+            self.assertEqual(guard_resp['Location'], '/admin/password_change/')
+
+        setup_page = self.client.get('/admin/password_change/')
+        self.assertEqual(setup_page.status_code, 200)
+        self.assertContains(setup_page, 'Create New Password')
+        self.assertContains(setup_page, 'First-time superuser setup')
+        self.assertNotContains(setup_page, 'name="old_password"')
+
+        # Reusing initial password is rejected
+        same_pw_resp = self.client.post(
+            '/admin/password_change/',
+            {'new_password1': 'InitialPass#2026', 'new_password2': 'InitialPass#2026'},
+        )
+        self.assertEqual(same_pw_resp.status_code, 200)
+        self.assertContains(same_pw_resp, 'different from your initial password')
+
+        # Setting a new password clears the flag, keeps session alive, and enters /admin/
+        new_pw_resp = self.client.post(
+            '/admin/password_change/',
+            {'new_password1': 'UpdatedSuper#2026', 'new_password2': 'UpdatedSuper#2026'},
+        )
+        self.assertEqual(new_pw_resp.status_code, 302)
+        self.assertEqual(new_pw_resp['Location'], '/admin/')
+
+        created_su.refresh_from_db()
+        self.assertFalse(created_su.must_change_password)
+        self.assertTrue(created_su.check_password('UpdatedSuper#2026'))
+
+        dashboard_resp = self.client.get('/admin/')
+        self.assertEqual(dashboard_resp.status_code, 200)
+        self.assertContains(dashboard_resp, 'Trivamvir Superuser Admin')
+
+        # Subsequent login goes straight to /admin/ without seeing create-new-password again
+        self.client.post('/admin/logout/')
+        second_login = self.client.post(
+            '/admin/login/',
+            {'username': 'freshsuper@trivamvir.tech', 'password': 'UpdatedSuper#2026', 'next': '/admin/'},
+        )
+        self.assertEqual(second_login.status_code, 302)
+        self.assertEqual(second_login['Location'], '/admin/')
+        self.assertEqual(self.client.get('/admin/').status_code, 200)

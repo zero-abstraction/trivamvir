@@ -1,0 +1,141 @@
+{% extends "repo/base.html" %}
+
+{% block title %}Personal Access Tokens | Trivamvir Code{% endblock %}
+
+{% block content %}
+<div class="card-header">
+  <div>
+    <h1>Personal Access Tokens</h1>
+    <p class="muted">Password authentication is disabled for Git HTTPS. Only superusers can receive push tokens; staff accounts are pull-only.</p>
+  </div>
+</div>
+
+{% if created_raw_token %}
+<div class="alert alert-token">
+  <h3 style="color:#ff8a47;margin-bottom:6px;">Copy your new token now &mdash; it will never be shown again</h3>
+  <p class="muted" style="margin-bottom:10px;">
+    Token <strong>{{ created_token_obj.name }}</strong> for <strong>{{ created_token_obj.user.email }}</strong> ({{ created_token_obj.get_scope_display }})
+  </p>
+  <div class="clone-bar">
+    <input id="new-pat-value" class="input mono" type="text" readonly value="{{ created_raw_token }}">
+    <button type="button" class="btn btn-primary" onclick="copyValue('new-pat-value', this)">Copy Token</button>
+  </div>
+  <p class="muted" style="margin-top:10px;">
+    Use it as your password when Git prompts, or configure:
+    <code class="mono">https://{{ created_token_obj.user.username }}:&lt;TOKEN&gt;@{{ request.get_host }}/repo/&lt;slug&gt;.git</code>
+  </p>
+</div>
+{% endif %}
+
+{% if error %}
+  <div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Generate New Token</h2>
+    <form method="post" class="form-grid">
+      {% csrf_token %}
+      <div class="field">
+        <label for="id_token_name">Token Label</label>
+        <input id="id_token_name" name="name" class="input" type="text" placeholder="MacBook Dev / Server Deploy" required>
+      </div>
+      <div class="field">
+        <label for="id_target_user">Account Owner</label>
+        <select id="id_target_user" name="target_user">
+          {% for u in eligible_users %}
+            <option value="{{ u.pk }}" {% if u.pk == request.user.pk %}selected{% endif %}>
+              {{ u.email }} (@{{ u.username }}) &mdash; {% if u.is_superuser %}Superuser (Pull + Push){% else %}Staff (Pull Only){% endif %}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="id_scope">Permission Scope</label>
+        <select id="id_scope" name="scope">
+          <option value="write">Read &amp; Push (Superusers only)</option>
+          <option value="read">Read / Pull only (Staff &amp; Superusers)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="id_expiry">Expiration</label>
+        <select id="id_expiry" name="expiry_days">
+          <option value="7">7 days</option>
+          <option value="30" selected>30 days</option>
+          <option value="90">90 days</option>
+          <option value="never">No expiration</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Generate Token</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Security Rules Enforced</h2>
+    <ul class="muted" style="line-height:1.7;padding-left:18px;margin:8px 0 0;">
+      <li>Tokens are stored as one-way <strong>SHA-256 hashes</strong> (`trv_pat_...` prefix only stored for identification).</li>
+      <li><strong>Push (`git push`)</strong> strictly requires an active <code>is_superuser=True</code> user + <code>write</code> token.</li>
+      <li><strong>Pull (`git pull` / `git clone`)</strong> is restricted to active <code>is_staff=True</code> or <code>is_superuser=True</code> accounts.</li>
+      <li>Regular users and raw account passwords are rejected over Git HTTP, with IP rate-limiting after 20 failures.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Account</th>
+        <th>Prefix</th>
+        <th>Scope</th>
+        <th>Expires</th>
+        <th>Last Used</th>
+        <th>Status</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in tokens %}
+      <tr>
+        <td><strong>{{ t.name }}</strong></td>
+        <td class="muted">{{ t.user.email }}</td>
+        <td class="mono">{{ t.token_prefix }}...</td>
+        <td>
+          {% if t.scope == 'write' %}
+            <span class="pill pill-orange">Push + Pull</span>
+          {% else %}
+            <span class="pill">Pull Only</span>
+          {% endif %}
+        </td>
+        <td class="muted mono">{% if t.expires_at %}{{ t.expires_at|date:"Y-m-d" }}{% else %}Never{% endif %}</td>
+        <td class="muted mono">{% if t.last_used_at %}{{ t.last_used_at|date:"Y-m-d H:i" }}{% else %}Never{% endif %}</td>
+        <td>
+          {% if t.is_revoked %}
+            <span class="pill pill-red">Revoked</span>
+          {% elif t.is_expired %}
+            <span class="pill pill-red">Expired</span>
+          {% else %}
+            <span class="pill pill-green">Active</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if t.is_active %}
+          <form method="post" action="{% url 'repo:token-revoke' token_id=t.pk %}" style="margin:0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger" style="padding:4px 10px;font-size:0.8rem;">Revoke</button>
+          </form>
+          {% else %}
+          <span class="muted">&mdash;</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="8" class="muted">No Personal Access Tokens generated yet.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -43,6 +43,7 @@ class UserAdmin(BaseUserAdmin):
                 'is_superuser',
                 'is_email_verified',
                 'is_verified',
+                'must_change_password',
                 'groups',
                 'user_permissions'
             )

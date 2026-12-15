@@ -1,0 +1,50 @@
+{% extends "repo/base.html" %}
+
+{% block title %}Commits &middot; {{ repo.slug }} | Trivamvir Code{% endblock %}
+
+{% block content %}
+<div class="card-header">
+  <h1><a href="{% url 'repo:detail' slug=repo.slug %}" class="muted">{{ repo.slug }}</a> / Commits</h1>
+  <form method="get" style="display:flex;align-items:center;gap:8px;">
+    <label for="commit-ref" class="muted" style="font-weight:600;">Branch:</label>
+    <select id="commit-ref" name="ref" class="mono" style="width:auto;" onchange="this.form.submit()">
+      {% for b in branches %}
+        <option value="{{ b }}" {% if b == current_ref %}selected{% endif %}>{{ b }}</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="tabs">
+  <a href="{% url 'repo:detail' slug=repo.slug %}{% if current_ref %}?ref={{ current_ref|urlencode }}{% endif %}" class="nav-btn">Code</a>
+  <a href="{% url 'repo:commits' slug=repo.slug %}{% if current_ref %}?ref={{ current_ref|urlencode }}{% endif %}" class="nav-btn active">Commits</a>
+  <a href="{% url 'repo:settings' slug=repo.slug %}" class="nav-btn">Security &amp; Settings</a>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Commit</th>
+        <th>Message</th>
+        <th>Author</th>
+        <th>Date</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in commits %}
+      <tr>
+        <td><a href="{% url 'repo:commit-detail' slug=repo.slug sha=c.sha %}" class="pill pill-orange mono">{{ c.short_sha }}</a></td>
+        <td><a href="{% url 'repo:commit-detail' slug=repo.slug sha=c.sha %}">{{ c.subject }}</a></td>
+        <td class="muted">{{ c.author_name }} &lt;{{ c.author_email }}&gt;</td>
+        <td class="muted mono">{{ c.authored_date }}</td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="4" class="muted">No commits pushed to this branch yet.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
