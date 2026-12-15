@@ -30,6 +30,7 @@ WORKDIR /app/backend
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    git \
     libpq5 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -45,7 +46,8 @@ RUN chmod +x /entrypoint.sh
 RUN python manage.py collectstatic --noinput
 
 # Run as non-root user
-RUN useradd --create-home --shell /bin/bash appuser \
+RUN mkdir -p /app/backend/git_repos \
+    && useradd --create-home --shell /bin/bash appuser \
     && chown -R appuser:appuser /app/backend
 USER appuser
 

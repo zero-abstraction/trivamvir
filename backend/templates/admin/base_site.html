@@ -29,4 +29,8 @@
 {% endif %}
 {% endblock %}
 
-{% block nav-global %}{% endblock %}
+{% block nav-global %}
+  {% if request.user.is_authenticated and request.user.is_superuser and not request.user.must_change_password %}
+    <a href="{% url 'repo:list' %}" style="margin-left:16px;padding:4px 10px;border-radius:999px;background:rgba(255,101,0,0.16);border:1px solid rgba(255,101,0,0.45);color:#ff8a47;font-size:0.75rem;font-weight:600;text-decoration:none;">Code Repositories (/repo/)</a>
+  {% endif %}
+{% endblock %}

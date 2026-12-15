@@ -1,0 +1,73 @@
+{% extends "repo/base.html" %}
+
+{% block title %}Settings &middot; {{ repo.slug }} | Trivamvir Code{% endblock %}
+
+{% block content %}
+<div class="card-header">
+  <h1><a href="{% url 'repo:detail' slug=repo.slug %}" class="muted">{{ repo.slug }}</a> / Security &amp; Settings</h1>
+</div>
+
+<div class="tabs">
+  <a href="{% url 'repo:detail' slug=repo.slug %}" class="nav-btn">Code</a>
+  <a href="{% url 'repo:commits' slug=repo.slug %}" class="nav-btn">Commits</a>
+  <a href="{% url 'repo:settings' slug=repo.slug %}" class="nav-btn active">Security &amp; Settings</a>
+</div>
+
+{% if error %}
+  <div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Repository &amp; Security Policy</h2>
+    <p class="muted" style="margin-bottom:14px;">Enforced server-side inside Git's <code>pre-receive</code> hook on every push.</p>
+    <form method="post" class="form-grid">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      <div class="field">
+        <label for="id_name">Display Name</label>
+        <input id="id_name" name="name" class="input" type="text" value="{{ repo.name }}" required>
+      </div>
+      <div class="field">
+        <label for="id_description">Description</label>
+        <textarea id="id_description" name="description" rows="2">{{ repo.description }}</textarea>
+      </div>
+      <div class="field">
+        <label for="id_default_branch">Default Branch</label>
+        <input id="id_default_branch" name="default_branch" class="input mono" type="text" value="{{ repo.default_branch }}" required>
+      </div>
+      <div class="field">
+        <label for="id_max_mb">Max File Size Per Push (MB, 0 = unlimited)</label>
+        <input id="id_max_mb" name="max_push_file_mb" class="input mono" type="number" min="0" value="{{ repo.max_push_file_mb }}">
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" name="protect_default_branch" {% if repo.protect_default_branch %}checked{% endif %}>
+        <span><strong>Branch Protection:</strong> Reject force pushes (<code>--force</code>) and deletion of default branch</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="block_secret_pushes" {% if repo.block_secret_pushes %}checked{% endif %}>
+        <span><strong>Push Secret Scanning:</strong> Block commits containing private keys, Azure/AWS keys, Razorpay keys, or PATs</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="is_archived" {% if repo.is_archived %}checked{% endif %}>
+        <span><strong>Archive Repository:</strong> Make repository read-only (blocks all pushes even from superusers)</span>
+      </label>
+      <button type="submit" class="btn btn-primary">Save Security Settings</button>
+    </form>
+  </div>
+
+  <div class="card" style="border-color: rgba(248, 113, 113, 0.45);">
+    <h2 style="color:#fca5a5;">Danger Zone</h2>
+    <p class="muted" style="margin-bottom:14px;">Deleting a repository permanently removes its bare Git storage and commit history.</p>
+    <form method="post" class="form-grid">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="delete">
+      <div class="field">
+        <label for="id_confirm_slug">Type <code class="mono">{{ repo.slug }}</code> to confirm deletion</label>
+        <input id="id_confirm_slug" name="confirm_slug" class="input mono" type="text" placeholder="{{ repo.slug }}" required>
+      </div>
+      <button type="submit" class="btn btn-danger">Permanently Delete Repository</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

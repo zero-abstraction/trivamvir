@@ -1,0 +1,131 @@
+{% extends "repo/base.html" %}
+
+{% block title %}{{ repo.slug }} | Trivamvir Code{% endblock %}
+
+{% block content %}
+<div class="card-header">
+  <div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <h1><a href="{% url 'repo:list' %}" class="muted" style="font-weight:500;">repo</a> / {{ repo.slug }}</h1>
+      {% if repo.protect_default_branch %}<span class="pill pill-green">Branch Protected</span>{% endif %}
+      {% if repo.block_secret_pushes %}<span class="pill pill-orange">Secret Scan ON</span>{% endif %}
+      {% if repo.is_archived %}<span class="pill pill-red">Archived</span>{% endif %}
+    </div>
+    {% if repo.description %}<p class="muted">{{ repo.description }}</p>{% endif %}
+  </div>
+</div>
+
+<div class="tabs">
+  <a href="{% url 'repo:detail' slug=repo.slug %}" class="nav-btn {% if active_tab == 'code' %}active{% endif %}">Code</a>
+  <a href="{% url 'repo:commits' slug=repo.slug %}{% if current_ref %}?ref={{ current_ref|urlencode }}{% endif %}" class="nav-btn {% if active_tab == 'commits' %}active{% endif %}">
+    Commits{% if commit_count %} ({{ commit_count }}){% endif %}
+  </a>
+  <a href="{% url 'repo:settings' slug=repo.slug %}" class="nav-btn {% if active_tab == 'settings' %}active{% endif %}">Security &amp; Settings</a>
+</div>
+
+<div class="card">
+  <div class="card-header" style="margin-bottom:10px;">
+    <form method="get" style="display:flex;align-items:center;gap:8px;">
+      <label for="ref-select" class="muted" style="font-weight:600;">Branch:</label>
+      <select id="ref-select" name="ref" class="mono" style="width:auto;" onchange="this.form.submit()">
+        {% if branches %}
+          {% for b in branches %}
+            <option value="{{ b }}" {% if b == current_ref %}selected{% endif %}>{{ b }}</option>
+          {% endfor %}
+        {% else %}
+          <option value="{{ repo.default_branch }}">{{ repo.default_branch }} (empty)</option>
+        {% endif %}
+      </select>
+    </form>
+
+    <div class="clone-bar" style="flex:1;max-width:560px;">
+      <span class="muted" style="font-size:0.8rem;font-weight:600;">HTTPS</span>
+      <input id="repo-clone-url" class="input mono" type="text" readonly value="{{ clone_url }}">
+      <button type="button" class="btn btn-primary" onclick="copyValue('repo-clone-url', this)">Copy</button>
+    </div>
+  </div>
+
+  {% if latest_commit %}
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:0.88rem;padding-top:8px;border-top:1px solid #1f1f24;">
+      <span>
+        <strong style="color:#ff8a47;">{{ latest_commit.author_name }}</strong>
+        &mdash;
+        <a href="{% url 'repo:commit-detail' slug=repo.slug sha=latest_commit.sha %}">{{ latest_commit.subject }}</a>
+      </span>
+      <span class="muted mono">{{ latest_commit.short_sha }} &middot; {{ latest_commit.authored_date }}</span>
+    </div>
+  {% endif %}
+</div>
+
+{% if clean_sub %}
+<div class="card" style="padding:10px 16px;">
+  <a href="{% url 'repo:detail' slug=repo.slug %}{% if current_ref %}?ref={{ current_ref|urlencode }}{% endif %}" class="mono">{{ repo.slug }}</a>
+  {% for bc in breadcrumbs %}
+    / {% if forloop.last %}
+      <strong class="mono">{{ bc.name }}</strong>
+    {% else %}
+      <a href="{% url 'repo:tree' slug=repo.slug subpath=bc.path %}{% if current_ref %}?ref={{ current_ref|urlencode }}{% endif %}" class="mono">{{ bc.name }}</a>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if not branches %}
+  <div class="card">
+    <h2>Quick Setup &mdash; Push Your Code</h2>
+    <p class="muted">Create a write-scoped <a href="{% url 'repo:tokens' %}">Personal Access Token</a> first (superusers only), then run:</p>
+    <pre class="code-viewer">git remote add trivamvir {{ clone_url }}
+git push -u trivamvir {{ repo.default_branch }}</pre>
+    <p class="muted" style="margin-top:10px;">Staff accounts can pull using a read-scoped token:</p>
+    <pre class="code-viewer">git clone {{ clone_url }}</pre>
+  </div>
+{% elif is_blob_view %}
+  <div class="card">
+    <div class="card-header" style="margin-bottom:10px;">
+      <span class="mono"><strong>{{ clean_sub }}</strong> &middot; {{ blob_size|filesizeformat }}</span>
+      <a href="{% url 'repo:raw' slug=repo.slug subpath=clean_sub %}{% if current_ref %}?ref={{ current_ref|urlencode }}{% endif %}" class="btn">Raw</a>
+    </div>
+    {% if blob_binary %}
+      <p class="muted">Binary file ({{ blob_size|filesizeformat }}). Use <a href="{% url 'repo:raw' slug=repo.slug subpath=clean_sub %}{% if current_ref %}?ref={{ current_ref|urlencode }}{% endif %}">Raw</a> to download.</p>
+    {% else %}
+      <pre class="code-viewer">{{ blob_text }}</pre>
+    {% endif %}
+  </div>
+{% else %}
+  <div class="table-wrap" style="margin-bottom:18px;">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Size</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td>
+            <a href="{% url 'repo:tree' slug=repo.slug subpath=entry.path %}{% if current_ref %}?ref={{ current_ref|urlencode }}{% endif %}" class="mono">
+              {% if entry.kind == 'tree' %}&#128193; {{ entry.name }}/{% else %}&#128196; {{ entry.name }}{% endif %}
+            </a>
+          </td>
+          <td class="muted">{{ entry.kind }}</td>
+          <td class="muted mono">{% if entry.size is not None %}{{ entry.size|filesizeformat }}{% else %}&mdash;{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="3" class="muted">Empty directory.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if readme_text %}
+  <div class="card">
+    <h3 style="margin-bottom:10px;">README.md</h3>
+    <pre class="code-viewer">{{ readme_text }}</pre>
+  </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

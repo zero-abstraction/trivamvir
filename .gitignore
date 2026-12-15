@@ -8,6 +8,7 @@ db.sqlite3
 backend/db.sqlite3
 backend/staticfiles/
 backend/frontend_dist/
+backend/git_repos/
 
 # Environment variables
 .env

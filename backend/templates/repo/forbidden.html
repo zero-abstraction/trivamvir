@@ -1,0 +1,15 @@
+{% extends "repo/base.html" %}
+
+{% block title %}Access Restricted | Trivamvir Code{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 560px; margin: 48px auto; text-align: center;">
+  <span class="pill pill-red">403 Forbidden</span>
+  <h1 style="margin-top: 12px;">Superuser Access Required</h1>
+  <p class="muted" style="margin-bottom: 20px;">
+    Trivamvir Code repositories and security settings are restricted exclusively to Django superusers.
+    Staff accounts can pull over Git HTTP using a read-scoped Personal Access Token.
+  </p>
+  <a href="/" class="btn btn-primary">Return to Trivamvir App</a>
+</div>
+{% endblock %}

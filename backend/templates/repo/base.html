@@ -1,0 +1,66 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Trivamvir Code{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{% static 'admin/img/trivamvir-logo.png' %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'repo/css/repo.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <a href="{% url 'repo:list' %}" class="brand-link">
+        <img src="{% static 'admin/img/trivamvir-logo.png' %}" alt="Trivamvir" class="brand-logo">
+        <span class="brand-title">Trivamvir Code</span>
+      </a>
+      <span class="pill pill-orange">Superusers Only</span>
+    </div>
+
+    {% if request.user.is_authenticated and request.user.is_superuser %}
+    <nav class="nav-links">
+      <a href="{% url 'repo:list' %}" class="nav-btn">Repositories</a>
+      <a href="{% url 'repo:tokens' %}" class="nav-btn">Access Tokens</a>
+      <a href="{% url 'repo:audit' %}" class="nav-btn">Security Log</a>
+      <a href="{% url 'admin:index' %}" class="nav-btn">DB Admin</a>
+      <span class="pill">@{{ request.user.username }}</span>
+      <form method="post" action="{% url 'admin:logout' %}" style="display:inline;margin:0;">
+        {% csrf_token %}
+        <button type="submit" class="nav-btn">Log out</button>
+      </form>
+    </nav>
+    {% endif %}
+  </header>
+
+  <main class="container">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert {% if message.tags == 'error' %}alert-error{% else %}alert-success{% endif %}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    function copyValue(elementId, button) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      const value = el.value !== undefined ? el.value : el.textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).then(function () {
+          const orig = button.textContent;
+          button.textContent = "Copied!";
+          setTimeout(function () { button.textContent = orig; }, 1600);
+        });
+      }
+    }
+  </script>
+</body>
+</html>

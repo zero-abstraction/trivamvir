@@ -118,6 +118,7 @@ INSTALLED_APPS = [
     'bookings',
     'chat',
     'support',
+    'repo',
 ]
 
 MIDDLEWARE = [
@@ -367,6 +368,11 @@ FRONTEND_APP_URL = os.environ.get('FRONTEND_APP_URL', '').strip().rstrip('/')
 EMAIL_VERIFICATION_EXPIRY_MINUTES = int(
     os.environ.get('EMAIL_VERIFICATION_EXPIRY_MINUTES', '10')
 )
+
+# Self-hosted Git Repositories (`repo` app)
+GIT_REPOS_ROOT = Path(os.environ.get('GIT_REPOS_ROOT', BASE_DIR / 'git_repos'))
+GIT_HTTP_BACKEND = os.environ.get('GIT_HTTP_BACKEND', '/usr/lib/git-core/git-http-backend')
+GIT_MAX_PUSH_BYTES = int(os.environ.get('GIT_MAX_PUSH_BYTES', str(100 * 1024 * 1024)))
 
 # Razorpay (Plus subscription payments)
 RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '').strip()
